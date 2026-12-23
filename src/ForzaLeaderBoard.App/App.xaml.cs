@@ -100,12 +100,21 @@ public partial class App : Application
             }
         }
 
-        // ── 4. Close together with the game ──
+        // ── 4. Close together with the game, unless the user chose to keep it open ──
         if (gameExited != null)
         {
             await gameExited;
             await Task.Delay(ExitGrace);
-            Shutdown();
+            // Read the file, so a change made in Settings during the session counts.
+            if (MainWindow is { } window && !AppSettings.Load().CloseWithGame)
+            {
+                window.Closed += (_, _) => Shutdown(); // from now on it's a normal window
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            }
+            else
+            {
+                Shutdown();
+            }
         }
     }
 

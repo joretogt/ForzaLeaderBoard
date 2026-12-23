@@ -98,7 +98,7 @@ public sealed class SettingsDialog : DialogBase
 {
     private readonly AppSettings _settings;
     private readonly TextBox _port, _fwdHost, _fwdPort;
-    private readonly CheckBox _fwd;
+    private readonly CheckBox _fwd, _closeWithGame;
 
     public SettingsDialog(AppSettings settings)
         : base("Settings", "In Forza Motorsport go to Settings → Gameplay & HUD → scroll to UDP Race Telemetry. Turn Data Out on, set the IP address to 127.0.0.1 and the port to the one below.")
@@ -109,6 +109,9 @@ public sealed class SettingsDialog : DialogBase
         _fwdHost = AddField("Forward to IP", settings.ForwardHost);
         _fwdPort = AddField("Forward to port", settings.ForwardPort.ToString(CultureInfo.InvariantCulture));
         AddSteamLaunchSection();
+        _closeWithGame = AddCheck("Close the leaderboard when the game exits", settings.CloseWithGame);
+        AddNote("If unticked, the leaderboard stays open after you quit the game. Steam shows Forza as running " +
+                "until you close the leaderboard too.");
         AddNote($"Data is stored in {AppSettings.DataFolder}");
     }
 
@@ -129,7 +132,7 @@ public sealed class SettingsDialog : DialogBase
         };
 
         AddNote("In Steam: right-click Forza Motorsport → Properties → General → Launch Options, and paste this. " +
-                "The leaderboard then opens (minimized) when the game starts and closes when it exits. Clear the field to undo.");
+                "The leaderboard then opens (minimized) when the game starts. Clear the field to undo.");
 
         var path = Environment.ProcessPath ?? "";
         if (path.Contains(@"\bin\Debug\", StringComparison.OrdinalIgnoreCase) || path.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase))
@@ -147,6 +150,7 @@ public sealed class SettingsDialog : DialogBase
         _settings.ForwardEnabled = forward;
         _settings.ForwardHost = _fwdHost.Text.Trim();
         _settings.ForwardPort = fwdPort;
+        _settings.CloseWithGame = _closeWithGame.IsChecked == true;
         return true;
     }
 }

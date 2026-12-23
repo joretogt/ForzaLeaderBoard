@@ -9,6 +9,8 @@ public sealed class AppSettings
     public bool ForwardEnabled { get; set; }
     public string ForwardHost { get; set; } = "127.0.0.1";
     public int ForwardPort { get; set; } = 5301;
+    /// <summary>Started from Steam (--launch): quit when the game exits, or stay open.</summary>
+    public bool CloseWithGame { get; set; } = true;
     public string ImportFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ForzaLogs");
 

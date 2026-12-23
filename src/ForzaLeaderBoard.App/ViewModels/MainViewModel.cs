@@ -386,7 +386,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void DeleteLap(LapHistoryItem item)
     {
-        if (!_dialogs.Confirm($"Delete the {item.LapTimeText} lap from {item.DateText}?\n\nUse this for laps the game invalidated (track limits, collisions) – telemetry can't tell those apart.")) return;
+        if (!_dialogs.Confirm($"Delete the {item.LapTimeText} lap from {item.DateText}?\n\nUse this for laps the game invalidated that weren't marked \"invalid\" automatically (e.g. slower than your best).")) return;
         _store.DeleteLap(item.Id);
         Reload();
     }
