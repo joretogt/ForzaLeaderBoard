@@ -1,0 +1,96 @@
+# Forza Leaderboard
+
+A native Windows (WPF, .NET 8) app that listens to **Forza Motorsport** telemetry and keeps a
+local, personal leaderboard: the best lap time for every car on every track layout.
+
+- Browse **by track** (venue → layout, all 73 known layouts listed) to see every car's best lap, gaps and average speed.
+- Browse **by car** to see that car's personal best on every layout it has driven.
+- Filter either view by performance class (E … X, from the car's PI at the time of the lap).
+- Full lap history per car/track, with delete for laps you don't want counted.
+- Live header: current / last / session best / personal best, plus a "new PB" banner.
+- Optional raw packet forwarding so SimHub or other dashboards keep working.
+- Export every lap to CSV.
+- **Import old lap logs**: *Import logs…* reads a folder of JSON telemetry logs (default
+  `Documents\ForzaLogs`). Each file is `{ "packets": [ … ] }` (or a bare array) of Data Out packets
+  with Forza's field names (`carOrdinal`, `trackOrdinal`, `lapNumber`, `lastLap`, `bestLap`,
+  `currentRaceTime`, …). Both one-snapshot-per-lap logs and continuous packet logs work. A file name
+  like `20250815_220446.json` is taken as the session start, which dates each lap. Re-importing the
+  same files never creates duplicates.
+
+## Where the data comes from
+
+Forza Motorsport doesn't write lap times anywhere on disk. `media\base\db\gamedb.slt` is
+encrypted, and the user folder only holds settings, replays and tunes. So the only source is the
+game's **Data Out** UDP telemetry. The app reads the 331-byte FM (2023) "Car Dash" packet, which
+includes `CarOrdinal`, `TrackOrdinal`, `LapNumber`, `LastLap`, `BestLap` and PI.
+
+Ordinals are turned into names using the MIT-licensed lists from
+[bluemanos/forza-motorsport-car-track-ordinal](https://github.com/bluemanos/forza-motorsport-car-track-ordinal),
+embedded in the app.
+
+## Setup in game
+
+Settings → **Gameplay & HUD** → scroll to **UDP Race Telemetry**:
+
+| Option | Value |
+|---|---|
+| Data Out | On |
+| Data Out IP Address | `127.0.0.1` |
+| Data Out IP Port | `5300` (or whatever you set in the app's Settings) |
+
+Start the app, drive. Each completed lap is saved automatically.
+
+## Auto start/stop with the game (Steam)
+
+Open **Settings** in the app and click **Copy** under *Auto start with Forza*. Then in Steam:
+right-click **Forza Motorsport → Properties → General → Launch Options** and paste. It looks like:
+
+```
+"D:\…\publish\ForzaLeaderBoard.exe" --launch %command%
+```
+
+From then on, launching the game from Steam starts the leaderboard minimized, so it doesn't steal
+focus. It records while you play and closes about 2 s after the game exits. The game is started
+first, so a problem in the leaderboard can never stop the game. If the leaderboard is already open,
+it keeps recording and no second copy is opened. Closing the window mid-session stops recording.
+
+To undo, clear the Launch Options field. If you move the exe, copy the option again from the new
+location.
+
+Notes: this only applies to launches through Steam (including `steam://` shortcuts). The Steam
+overlay should still work in game, but check Shift+Tab the first time.
+
+## Build / run
+
+```powershell
+dotnet run --project src/ForzaLeaderBoard.App            # debug
+dotnet publish src/ForzaLeaderBoard.App -c Release -o publish   # → publish\ForzaLeaderBoard.exe (self-contained)
+dotnet test                                               # unit tests
+```
+
+Try it without the game using the simulator:
+
+```powershell
+dotnet run --project tools/ForzaLeaderBoard.Simulator -- --port 5300 --track 530 --car 2368 --pi 998 --laps 3 --lap 20
+```
+
+`--data <folder>` on the app uses a different data folder (handy for testing).
+
+## Data
+
+Everything lives in `%LOCALAPPDATA%\ForzaLeaderBoard`:
+
+- `leaderboard.db`: SQLite database of every lap and any names you entered.
+- `settings.json`: port and forwarding settings.
+- `tracks.csv` / `cars.csv` (optional): drop files in the same format as
+  `src/ForzaLeaderBoard.Core/Catalog/Data/*.csv` to add tracks or cars released after this build.
+  You can also right-click any unknown track or car in the app to name it.
+
+## Known limitations
+
+- **Invalid laps.** Telemetry has no "lap invalidated" flag, so a cut-track lap is recorded like any
+  other. Delete it from the lap history. The history marks laps that matched the game's own
+  session best, which can help spot them.
+- **Rewind.** If you rewind back over the line and cross again, the new time replaces the old one,
+  as the game does.
+- Laps are only recorded while the app is running.
