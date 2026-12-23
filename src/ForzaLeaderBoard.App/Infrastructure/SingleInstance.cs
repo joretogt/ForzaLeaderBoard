@@ -11,7 +11,7 @@ public sealed class SingleInstance : IDisposable
 {
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _activate;
-    private readonly bool _owned;
+    private bool _owned;
     private RegisteredWaitHandle? _registration;
 
     public SingleInstance(string dataFolder)
@@ -23,6 +23,15 @@ public sealed class SingleInstance : IDisposable
     }
 
     public bool IsFirst => _owned;
+
+    /// <summary>Hand-over start: wait for the previous instance to exit and take its place.</summary>
+    public bool WaitToBecomeFirst(TimeSpan timeout)
+    {
+        if (_owned) return true;
+        try { _owned = _mutex.WaitOne(timeout); }
+        catch (AbandonedMutexException) { _owned = true; } // previous instance ended without releasing
+        return _owned;
+    }
 
     /// <summary>First instance: call <paramref name="onActivate"/> (on a pool thread) when another instance asks.</summary>
     public void ListenForActivation(Action onActivate) =>

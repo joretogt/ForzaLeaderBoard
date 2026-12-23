@@ -18,6 +18,9 @@ public partial class App : Application
     /// <summary>After the game exits, give queued saves / UI updates a moment before closing.</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(2);
 
+    /// <summary>Marks a copy started to take over from the Steam-launched one (step 4).</summary>
+    private const string HandOverFlag = "--handover";
+
     private MainViewModel? _vm;
     private SingleInstance? _instance;
 
@@ -66,7 +69,9 @@ public partial class App : Application
 
             // ── 2. One instance per data folder ──
             _instance = new SingleInstance(AppSettings.DataFolder);
-            if (!_instance.IsFirst)
+            // A hand-over copy (see step 4) waits for the Steam-started copy to finish exiting.
+            bool handOver = e.Args.Contains(HandOverFlag, StringComparer.OrdinalIgnoreCase);
+            if (!_instance.IsFirst && !(handOver && _instance.WaitToBecomeFirst(TimeSpan.FromSeconds(15))))
             {
                 // Launched with the game while the leaderboard is already open and recording:
                 // stay alive for the game's lifetime so Steam's "Playing" status is right.
@@ -114,7 +119,17 @@ public partial class App : Application
             // Read the file, so a change made in Settings during the session counts.
             if (MainWindow is { } window && !AppSettings.Load().CloseWithGame)
             {
-                window.Closed += (_, _) => Shutdown(); // from now on it's a normal window
+                // Steam shows the game as running while this process (which Steam started) lives.
+                // So hand over to a fresh copy started by Explorer, outside Steam's process tree,
+                // and exit; the new copy waits for this one to let go of the data folder.
+                var dataArg = LaunchCommand.DataFolderArg(e.Args) != null ? $" --data \"{AppSettings.DataFolder}\"" : "";
+                if (Environment.ProcessPath is { } exe && DetachedStart.TryStart(exe, HandOverFlag + dataArg))
+                {
+                    Shutdown();
+                    return;
+                }
+                // Explorer not available: stay open in this process (Steam keeps showing "running").
+                window.Closed += (_, _) => Shutdown();
                 if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
             }
             else

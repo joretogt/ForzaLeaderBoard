@@ -110,8 +110,8 @@ public sealed class SettingsDialog : DialogBase
         _fwdPort = AddField("Forward to port", settings.ForwardPort.ToString(CultureInfo.InvariantCulture));
         AddSteamLaunchSection();
         _closeWithGame = AddCheck("Close the leaderboard when the game exits", settings.CloseWithGame);
-        AddNote("If unticked, the leaderboard stays open after you quit the game. Steam shows Forza as running " +
-                "until you close the leaderboard too.");
+        AddNote("If unticked, the leaderboard stays open after you quit the game. It reopens itself outside " +
+                "Steam, so Steam shows the game as stopped.");
         AddNote($"Data is stored in {AppSettings.DataFolder}");
         AddNote($"Forza Leaderboard {App.Version}");
     }

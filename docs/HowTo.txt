@@ -43,7 +43,9 @@ exits"):
   - Ticked (default): the leaderboard closes about 2 seconds after you
     quit the game.
   - Unticked: the leaderboard stays open so you can look at your times.
-    Steam shows Forza as "running" until you close the leaderboard too.
+    When the game exits it reopens itself outside Steam (the window
+    refreshes once and "This session" starts empty), so Steam shows Forza
+    as stopped and you can start it again right away.
 
 Note: this only works when the game is started through Steam (including
 Steam desktop shortcuts). If you reinstall or move the leaderboard, copy

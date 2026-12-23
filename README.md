@@ -56,8 +56,9 @@ The game is always started first, so a problem in the leaderboard can never stop
 leaderboard is already open, it keeps recording and no second copy opens.
 
 When you quit the game, the leaderboard closes too. To keep it open and look at your times, untick
-**Close the leaderboard when the game exits** in Settings. Steam then shows Forza as running until you
-close the leaderboard.
+**Close the leaderboard when the game exits** in Settings. When you quit the game, the leaderboard
+then reopens itself outside Steam (the window refreshes once and *This session* starts empty), so
+Steam shows Forza as stopped while the leaderboard stays open.
 
 To stop auto start, clear the Launch Options field. If you reinstall or move the app, copy the
 option again, because it contains the program's location.
