@@ -12,7 +12,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>ForzaLeaderBoard</AssemblyName>
     <Product>Forza Leaderboard</Product>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <!-- Regenerate with: powershell -File tools\make-icon.ps1 -OutIco src\ForzaLeaderBoard.App\Assets\app.ico -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>

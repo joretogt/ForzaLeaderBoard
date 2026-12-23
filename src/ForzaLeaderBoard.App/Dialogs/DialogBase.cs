@@ -113,6 +113,7 @@ public sealed class SettingsDialog : DialogBase
         AddNote("If unticked, the leaderboard stays open after you quit the game. Steam shows Forza as running " +
                 "until you close the leaderboard too.");
         AddNote($"Data is stored in {AppSettings.DataFolder}");
+        AddNote($"Forza Leaderboard {App.Version}");
     }
 
     private void AddSteamLaunchSection()

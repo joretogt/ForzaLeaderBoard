@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using ForzaLeaderBoard.App.Infrastructure;
@@ -19,6 +20,11 @@ public partial class App : Application
 
     private MainViewModel? _vm;
     private SingleInstance? _instance;
+
+    /// <summary>"1.1.1", from &lt;Version&gt; in the csproj (the build adds "+commit"; dropped).</summary>
+    public static string Version { get; } =
+        (typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "")
+        .Split('+')[0];
 
     /// <summary>The text to paste into Steam → Forza Motorsport → Properties → Launch Options.</summary>
     public static string SteamLaunchOption => $"\"{Environment.ProcessPath}\" {LaunchCommand.Flag} %command%";

@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:ForzaLeaderBoard.App.ViewModels"
         xmlns:inf="clr-namespace:ForzaLeaderBoard.App.Infrastructure"
+        xmlns:local="clr-namespace:ForzaLeaderBoard.App"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
         Title="Forza Leaderboard" Icon="Assets/app.ico" Width="1360" Height="860" MinWidth="980" MinHeight="600"
@@ -447,6 +448,7 @@
         <!-- ═══════════ Status bar ═══════════ -->
         <DockPanel Grid.Row="3" Margin="2,10,2,0">
             <TextBlock DockPanel.Dock="Right" Style="{StaticResource MutedText}">
+                <Run Text="{Binding Source={x:Static local:App.Version}, StringFormat=v{0}, Mode=OneTime}" /><Run Text="  ·  " />
                 <Hyperlink Command="{Binding OpenDataFolderCommand}" Foreground="{StaticResource Muted}">Open data folder</Hyperlink>
             </TextBlock>
             <TextBlock Style="{StaticResource MutedText}">
