@@ -29,6 +29,8 @@ public sealed class AppSettings
         return new AppSettings();
     }
 
+    public AppSettings Clone() => (AppSettings)MemberwiseClone();
+
     public void Save()
     {
         Directory.CreateDirectory(DataFolder);

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Windows.Data;
 using System.Windows.Input;
 
 namespace ForzaLeaderBoard.App.Infrastructure;
@@ -56,11 +55,10 @@ public static class LapTimeFormat
         gap <= 0.0005 ? "" : $"+{gap.ToString("0.000", CultureInfo.InvariantCulture)}";
 }
 
-public sealed class LapTimeConverter : IValueConverter
+public static class TextFormat
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        LapTimeFormat.Format(value as double? ?? (value is float f ? f : null));
+    /// <summary>(1, "car") -> "1 car", (3, "car") -> "3 cars"</summary>
+    public static string Count(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
+    public static string Date(DateTimeOffset at) => at.LocalDateTime.ToString("g");
 }

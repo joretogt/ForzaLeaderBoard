@@ -12,11 +12,16 @@ namespace ForzaLeaderBoard.App;
 
 public partial class App : Application
 {
+    private const string AppTitle = "Forza Leaderboard";
+
     /// <summary>After the game exits, give queued saves / UI updates a moment before closing.</summary>
     private static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(2);
 
     private MainViewModel? _vm;
     private SingleInstance? _instance;
+
+    /// <summary>The text to paste into Steam → Forza Motorsport → Properties → Launch Options.</summary>
+    public static string SteamLaunchOption => $"\"{Environment.ProcessPath}\" {LaunchCommand.Flag} %command%";
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -28,10 +33,8 @@ public partial class App : Application
         switch (LaunchCommand.TryParse(e.Args, out var launch))
         {
             case LaunchParse.Invalid:
-                MessageBox.Show(
-                    "--launch needs the game's command after it.\n\nIn Steam, set Forza Motorsport's Launch Options to:\n\n" +
-                    SteamLaunchOption + "\n\n(including %command% at the end).",
-                    "Forza Leaderboard", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Alert("--launch needs the game's command after it.\n\nIn Steam, set Forza Motorsport's Launch Options to:\n\n" +
+                      SteamLaunchOption + "\n\n(including %command% at the end).", MessageBoxImage.Warning);
                 Shutdown(2);
                 return;
 
@@ -43,8 +46,7 @@ public partial class App : Application
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Could not start the game:\n{launch!.Executable}\n\n{ex.Message}",
-                        "Forza Leaderboard", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Alert($"Could not start the game:\n{launch!.Executable}\n\n{ex.Message}", MessageBoxImage.Error);
                     Shutdown(1);
                     return;
                 }
@@ -60,16 +62,10 @@ public partial class App : Application
             _instance = new SingleInstance(AppSettings.DataFolder);
             if (!_instance.IsFirst)
             {
-                if (gameExited != null)
-                {
-                    // The leaderboard is already open and recording; just stay alive
-                    // for the game's lifetime so Steam's "Playing" status is right.
-                    await gameExited;
-                }
-                else
-                {
-                    _instance.SignalFirstInstance();
-                }
+                // Launched with the game while the leaderboard is already open and recording:
+                // stay alive for the game's lifetime so Steam's "Playing" status is right.
+                if (gameExited != null) await gameExited;
+                else _instance.SignalFirstInstance();
                 Shutdown();
                 return;
             }
@@ -78,10 +74,7 @@ public partial class App : Application
             // ── 3. Normal setup ──
             var settings = AppSettings.Load();
             var store = new LeaderboardStore(Path.Combine(AppSettings.DataFolder, "leaderboard.db"));
-            var catalog = GameCatalog.LoadDefault(AppSettings.DataFolder);
-            foreach (var t in store.GetTrackOverrides()) catalog.ApplyTrackOverride(t.Ordinal, t.Venue, t.Layout);
-            foreach (var c in store.GetCarOverrides()) catalog.ApplyCarOverride(c.Ordinal, c.Year, c.Make, c.Model);
-
+            var catalog = LoadCatalog(store);
             var window = new MainWindow();
             _vm = new MainViewModel(store, catalog, settings, window);
             window.DataContext = _vm;
@@ -99,8 +92,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Forza Leaderboard failed to start:\n\n{ex.Message}", "Forza Leaderboard",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            Alert($"Forza Leaderboard failed to start:\n\n{ex.Message}", MessageBoxImage.Error);
             if (gameExited == null)
             {
                 Shutdown(1);
@@ -117,6 +109,15 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Built-in names, then user CSVs, then names typed in the app.</summary>
+    private static GameCatalog LoadCatalog(LeaderboardStore store)
+    {
+        var catalog = GameCatalog.LoadDefault(AppSettings.DataFolder);
+        foreach (var t in store.GetTrackOverrides()) catalog.ApplyTrackOverride(t.Ordinal, t.Venue, t.Layout);
+        foreach (var c in store.GetCarOverrides()) catalog.ApplyCarOverride(c.Ordinal, c.Year, c.Make, c.Model);
+        return catalog;
+    }
+
     /// <summary>Starts the game and returns a task that completes when it (or a re-spawned copy) has exited.</summary>
     private static Task StartGame(LaunchCommand launch)
     {
@@ -126,12 +127,8 @@ public partial class App : Application
         if (!string.IsNullOrEmpty(dir)) psi.WorkingDirectory = dir;
 
         var process = Process.Start(psi) ?? throw new InvalidOperationException("Process.Start returned no process.");
-        var watcher = new GameProcessWatcher(process, GameProcessWatcher.NameOf(launch.Executable));
-        return watcher.WaitForGameExitAsync();
+        return new GameProcessWatcher(process, GameProcessWatcher.NameOf(launch.Executable)).WaitForGameExitAsync();
     }
-
-    /// <summary>The text to paste into Steam → Forza Motorsport → Properties → Launch Options.</summary>
-    public static string SteamLaunchOption => $"\"{Environment.ProcessPath}\" {LaunchCommand.Flag} %command%";
 
     private void ActivateMainWindow()
     {
@@ -150,8 +147,10 @@ public partial class App : Application
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(e.Exception.Message, "Forza Leaderboard – unexpected error",
-            MessageBoxButton.OK, MessageBoxImage.Warning);
+        Alert(e.Exception.Message, MessageBoxImage.Warning, $"{AppTitle} – unexpected error");
         e.Handled = true;
     }
+
+    private static void Alert(string message, MessageBoxImage icon, string title = AppTitle) =>
+        MessageBox.Show(message, title, MessageBoxButton.OK, icon);
 }

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,10 +14,7 @@ namespace ForzaLeaderBoard.App;
 
 public partial class MainWindow : Window, IDialogService
 {
-    public MainWindow()
-    {
-        InitializeComponent();
-    }
+    public MainWindow() => InitializeComponent();
 
     private MainViewModel Vm => (MainViewModel)DataContext;
 
@@ -31,9 +29,8 @@ public partial class MainWindow : Window, IDialogService
 
     private void OnEntryDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement((DataGrid)sender, d) is DataGridRow row
-            && row.Item is LeaderboardEntry entry)
-            Vm.ShowEntryInOtherViewCommand.Execute(entry);
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement((DataGrid)sender, d) is DataGridRow row)
+            Vm.ShowEntryInOtherViewCommand.Execute(row.Item);
     }
 
     private void OnRenameEntryCar(object sender, RoutedEventArgs e)
@@ -46,31 +43,38 @@ public partial class MainWindow : Window, IDialogService
 
     public (string Venue, string Layout)? EditTrackName(TrackInfo track)
     {
-        var dlg = new FieldsDialog($"Name track ordinal {track.Ordinal}",
-            "Names are stored locally and override the built-in list.",
-            [("Venue", track.IsKnown ? track.Venue : ""), ("Layout", track.IsKnown ? track.Layout : "")]) { Owner = this };
-        if (dlg.ShowDialog() != true) return null;
-        var v = dlg.Values;
-        if (string.IsNullOrWhiteSpace(v[0]) || string.IsNullOrWhiteSpace(v[1])) return null;
-        return (v[0].Trim(), v[1].Trim());
+        var v = AskFields($"Name track ordinal {track.Ordinal}",
+            ("Venue", track.IsKnown ? track.Venue : ""), ("Layout", track.IsKnown ? track.Layout : ""));
+        if (v == null || string.IsNullOrWhiteSpace(v[0]) || string.IsNullOrWhiteSpace(v[1])) return null;
+        return (v[0], v[1]);
     }
 
     public (int? Year, string Make, string Model)? EditCarName(CarInfo car)
     {
-        var dlg = new FieldsDialog($"Name car ordinal {car.Ordinal}",
-            "Names are stored locally and override the built-in list.",
-            [("Year", car.Year?.ToString(CultureInfo.InvariantCulture) ?? ""),
-             ("Make", car.IsKnown ? car.Make : ""),
-             ("Model", car.IsKnown ? car.Model : "")]) { Owner = this };
-        if (dlg.ShowDialog() != true) return null;
-        var v = dlg.Values;
-        if (string.IsNullOrWhiteSpace(v[1]) && string.IsNullOrWhiteSpace(v[2])) return null;
-        int? year = int.TryParse(v[0], out var y) ? y : null;
-        return (year, v[1].Trim(), v[2].Trim());
+        var v = AskFields($"Name car ordinal {car.Ordinal}",
+            ("Year", car.Year?.ToString(CultureInfo.InvariantCulture) ?? ""),
+            ("Make", car.IsKnown ? car.Make : ""),
+            ("Model", car.IsKnown ? car.Model : ""));
+        if (v == null || (v[1].Length == 0 && v[2].Length == 0)) return null;
+        return (int.TryParse(v[0], out var y) ? y : null, v[1], v[2]);
+    }
+
+    /// <summary>Shows a name dialog; returns the trimmed values, or null if cancelled.</summary>
+    private string[]? AskFields(string title, params (string Label, string Value)[] fields)
+    {
+        var dlg = new FieldsDialog(title, "Names are stored locally and override the built-in list.", fields) { Owner = this };
+        return dlg.ShowDialog() == true ? dlg.Values.Select(s => s.Trim()).ToArray() : null;
     }
 
     public bool Confirm(string message) =>
-        MessageBox.Show(this, message, "Forza Leaderboard", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        Show(message, MessageBoxImage.Question, MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+
+    public void ShowInfo(string message) => Show(message, MessageBoxImage.Information);
+
+    public void ShowError(string message) => Show(message, MessageBoxImage.Warning);
+
+    private MessageBoxResult Show(string message, MessageBoxImage icon, MessageBoxButton buttons = MessageBoxButton.OK) =>
+        MessageBox.Show(this, message, "Forza Leaderboard", buttons, icon);
 
     public string? PickSaveFile(string defaultName, string filter)
     {
@@ -81,18 +85,12 @@ public partial class MainWindow : Window, IDialogService
     public string? PickFolder(string title, string initialFolder)
     {
         var dlg = new OpenFolderDialog { Title = title };
-        if (System.IO.Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
+        if (Directory.Exists(initialFolder)) dlg.InitialDirectory = initialFolder;
         return dlg.ShowDialog(this) == true ? dlg.FolderName : null;
     }
 
-    public void ShowInfo(string message) =>
-        MessageBox.Show(this, message, "Forza Leaderboard", MessageBoxButton.OK, MessageBoxImage.Information);
-
     public bool EditSettings(AppSettings settings) =>
         new SettingsDialog(settings) { Owner = this }.ShowDialog() == true;
-
-    public void ShowError(string message) =>
-        MessageBox.Show(this, message, "Forza Leaderboard", MessageBoxButton.OK, MessageBoxImage.Warning);
 
     public void OpenFolder(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });

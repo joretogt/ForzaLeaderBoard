@@ -9,6 +9,7 @@ using ForzaLeaderBoard.Core.Catalog;
 using ForzaLeaderBoard.Core.Data;
 using ForzaLeaderBoard.Core.Import;
 using ForzaLeaderBoard.Core.Telemetry;
+using static ForzaLeaderBoard.App.Infrastructure.TextFormat;
 
 namespace ForzaLeaderBoard.App.ViewModels;
 
@@ -62,14 +63,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _detector.SessionStarted += OnSessionStarted;
 
         RenameTrackCommand = new RelayCommand(RenameTrack, () => SelectedLayout != null);
-        RenameCarCommand = new RelayCommand(RenameCar, () => SelectedCar != null);
-        DeleteLapCommand = new RelayCommand(p => DeleteLap(p as LapHistoryItem), p => p is LapHistoryItem);
+        RenameCarCommand = new RelayCommand(() => { if (SelectedCar is { } c) RenameCarOrdinal(c.Ordinal); }, () => SelectedCar != null);
+        DeleteLapCommand = new RelayCommand(p => { if (p is LapHistoryItem item) DeleteLap(item); }, p => p is LapHistoryItem);
         ExportCommand = new RelayCommand(Export);
         ImportCommand = new RelayCommand(Import, () => !IsImporting);
         SettingsCommand = new RelayCommand(EditSettings);
         OpenDataFolderCommand = new RelayCommand(() => _dialogs.OpenFolder(AppSettings.DataFolder));
-        GoToLiveCommand = new RelayCommand(GoToLive, () => _live != null);
-        ShowEntryInOtherViewCommand = new RelayCommand(p => ShowEntryInOtherView(p as LeaderboardEntry), p => p is LeaderboardEntry);
+        GoToLiveCommand = new RelayCommand(() => { if (_live is { } live) ShowTrack(live.TrackOrdinal); }, () => _live != null);
+        ShowEntryInOtherViewCommand = new RelayCommand(p => { if (p is LeaderboardEntry e) ShowEntryInOtherView(e); }, p => p is LeaderboardEntry);
 
         _uiTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => UpdateLive(), _dispatcher);
 
@@ -77,6 +78,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _uiTimer.Start();
         StartListener();
     }
+
+    public RelayCommand RenameTrackCommand { get; }
+    public RelayCommand RenameCarCommand { get; }
+    public RelayCommand DeleteLapCommand { get; }
+    public RelayCommand ExportCommand { get; }
+    public RelayCommand ImportCommand { get; }
+    public RelayCommand SettingsCommand { get; }
+    public RelayCommand OpenDataFolderCommand { get; }
+    public RelayCommand GoToLiveCommand { get; }
+    public RelayCommand ShowEntryInOtherViewCommand { get; }
 
     // ───────────────────────── Browsing ─────────────────────────
 
@@ -162,6 +173,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int DrivenCars => _carSummaries.Count;
     public int TotalLaps => _trackSummaries.Sum(t => t.LapCount);
 
+    /// <summary>Re-reads everything from the store after laps or names changed.</summary>
+    private void Reload()
+    {
+        ReloadSummaries();
+        RefreshLeaderboard();
+    }
+
     private void ReloadSummaries()
     {
         _trackSummaries = _store.GetTrackSummaries();
@@ -176,35 +194,32 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void RebuildVenues()
     {
         int? selected = _selectedLayout?.Ordinal;
+        bool searching = !string.IsNullOrWhiteSpace(TrackSearch);
         var expanded = Venues.Where(v => v.IsExpanded).Select(v => v.Name).ToHashSet();
         var summaries = _trackSummaries.ToDictionary(s => s.TrackOrdinal);
 
         // Every known track, plus any unknown ordinal that has laps recorded.
-        var ordinals = _catalog.Tracks.Select(t => t.Ordinal).Union(summaries.Keys);
-        var layouts = ordinals
+        var venues = _catalog.Tracks.Select(t => t.Ordinal).Union(summaries.Keys)
             .Select(o => new LayoutNode(_catalog.GetTrack(o), summaries.GetValueOrDefault(o)))
             .Where(l => !OnlyDrivenTracks || l.HasTimes)
-            .Where(l => Matches(TrackSearch, l.Track.Venue, l.Track.Layout, l.Track.Country));
-
-        var venues = layouts
+            .Where(l => Matches(TrackSearch, l.Track.Venue, l.Track.Layout, l.Track.Country))
             .GroupBy(l => l.Track.Venue)
-            .Select(g => new VenueNode(g.Key, g.First().Track.Country,
-                g.OrderBy(l => l.Track.Ordinal)))
-            .OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+            .Select(g => new VenueNode(g.Key, g.First().Track.Country, g.OrderBy(l => l.Ordinal)))
+            .OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase);
 
         Venues.Clear();
-        LayoutNode? reselect = null;
+        _selectedLayout = null;
         foreach (var v in venues)
         {
-            v.IsExpanded = expanded.Contains(v.Name) || !string.IsNullOrWhiteSpace(TrackSearch);
-            var match = v.Layouts.FirstOrDefault(l => l.Ordinal == selected);
-            if (match != null) { reselect = match; v.IsExpanded = true; }
+            v.IsExpanded = searching || expanded.Contains(v.Name);
+            if (v.Layouts.FirstOrDefault(l => l.Ordinal == selected) is { } match)
+            {
+                _selectedLayout = match;
+                match.IsSelected = true;
+                v.IsExpanded = true;
+            }
             Venues.Add(v);
         }
-
-        _selectedLayout = reselect;
-        if (reselect != null) reselect.IsSelected = true;
         OnPropertyChanged(nameof(SelectedLayout));
     }
 
@@ -212,7 +227,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         int? selected = _selectedCar?.Ordinal;
         var summaries = _carSummaries.ToDictionary(s => s.CarOrdinal);
-        IEnumerable<int> ordinals = ShowAllCars || !string.IsNullOrWhiteSpace(CarSearch)
+        var ordinals = ShowAllCars || !string.IsNullOrWhiteSpace(CarSearch)
             ? _catalog.Cars.Select(c => c.Ordinal).Union(summaries.Keys)
             : summaries.Keys;
 
@@ -222,27 +237,35 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             .OrderByDescending(c => c.HasTimes)
             .ThenByDescending(c => c.LastDriven)
             .ThenBy(c => c.Make, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+            .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase);
 
         CarList.Clear();
         foreach (var c in cars) CarList.Add(c);
-        _selectedCar = cars.FirstOrDefault(c => c.Ordinal == selected);
+        _selectedCar = CarList.FirstOrDefault(c => c.Ordinal == selected);
         OnPropertyChanged(nameof(SelectedCar));
     }
 
-    private static bool Matches(string query, params string[] fields)
-    {
-        if (string.IsNullOrWhiteSpace(query)) return true;
-        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+    /// <summary>Every space-separated term of <paramref name="query"/> appears in at least one field.</summary>
+    private static bool Matches(string query, params string[] fields) =>
+        query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .All(term => fields.Any(f => f.Contains(term, StringComparison.CurrentCultureIgnoreCase)));
-    }
 
     private void RefreshLeaderboard()
     {
         int? keepTrack = _selectedEntry?.TrackOrdinal, keepCar = _selectedEntry?.CarOrdinal;
-        var (piMin, piMax) = ClassFilter.Class is { } cls ? PerformanceClass.Range(cls) : (int.MinValue, int.MaxValue);
         Entries.Clear();
+        foreach (var e in BuildEntries()) Entries.Add(e);
+        OnPropertyChanged(nameof(IsBoardEmpty));
+
+        SelectedEntry = Entries.FirstOrDefault(e => e.TrackOrdinal == keepTrack && e.CarOrdinal == keepCar)
+                        ?? Entries.FirstOrDefault();
+        RefreshHistory();
+    }
+
+    /// <summary>Sets the board title/subtitle and returns the rows for the current selection.</summary>
+    private IEnumerable<LeaderboardEntry> BuildEntries()
+    {
+        var (piMin, piMax) = ClassFilter.Class is { } cls ? PerformanceClass.Range(cls) : (int.MinValue, int.MaxValue);
 
         if (IsTrackMode && SelectedLayout is { } layout)
         {
@@ -251,67 +274,45 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             BoardSubtitle = string.Join("  ·  ", new[] { t.Layout, layout.Length, t.Country }.Where(s => s.Length > 0));
             var best = _store.GetBestByTrack(t.Ordinal, piMin, piMax);
             double leader = best.Count > 0 ? best[0].Lap.LapTime : 0;
-            int rank = 1;
-            foreach (var b in best)
+            return best.Select((b, i) =>
             {
                 var car = _catalog.GetCar(b.Lap.CarOrdinal);
-                Entries.Add(new LeaderboardEntry
-                {
-                    Rank = rank++,
-                    TrackOrdinal = t.Ordinal,
-                    CarOrdinal = car.Ordinal,
-                    Name = car.DisplayName,
-                    SubName = car.IsKnown ? "" : "unknown ordinal – right-click to name it",
-                    LapTime = b.Lap.LapTime,
-                    Gap = LapTimeFormat.FormatGap(b.Lap.LapTime - leader),
-                    AvgSpeed = AvgSpeed(t, b.Lap.LapTime),
-                    Pi = b.Lap.CarPerformanceIndex,
-                    LapCount = b.LapCount,
-                    RecordedAt = b.Lap.RecordedAt,
-                });
-            }
-        }
-        else if (IsCarMode && SelectedCar is { } carItem)
-        {
-            var c = carItem.Car;
-            BoardTitle = c.DisplayName;
-            BoardSubtitle = $"Personal bests on every layout driven  ·  ordinal {c.Ordinal}";
-            int rank = 1;
-            foreach (var b in _store.GetBestByCar(c.Ordinal, piMin, piMax)
-                         .OrderBy(b => _catalog.GetTrack(b.Lap.TrackOrdinal).DisplayName, StringComparer.CurrentCultureIgnoreCase))
-            {
-                var t = _catalog.GetTrack(b.Lap.TrackOrdinal);
-                Entries.Add(new LeaderboardEntry
-                {
-                    Rank = rank++,
-                    TrackOrdinal = t.Ordinal,
-                    CarOrdinal = c.Ordinal,
-                    Name = t.Venue,
-                    SubName = t.Layout,
-                    LapTime = b.Lap.LapTime,
-                    AvgSpeed = AvgSpeed(t, b.Lap.LapTime),
-                    Pi = b.Lap.CarPerformanceIndex,
-                    LapCount = b.LapCount,
-                    RecordedAt = b.Lap.RecordedAt,
-                });
-            }
-        }
-        else
-        {
-            BoardTitle = IsTrackMode ? "Select a track" : "Select a car";
-            BoardSubtitle = IsTrackMode
-                ? "Pick a venue and layout on the left to see the best time of every car you've driven there."
-                : "Pick a car on the left to see its best time on every layout.";
+                return Entry(b, i, t, car.DisplayName, car.IsKnown ? "" : "unknown ordinal – right-click to name it",
+                    LapTimeFormat.FormatGap(b.Lap.LapTime - leader));
+            });
         }
 
-        OnPropertyChanged(nameof(IsBoardEmpty));
-        SelectedEntry = Entries.FirstOrDefault(e => e.TrackOrdinal == keepTrack && e.CarOrdinal == keepCar)
-                        ?? Entries.FirstOrDefault();
-        RefreshHistory();
+        if (IsCarMode && SelectedCar is { } carItem)
+        {
+            BoardTitle = carItem.Name;
+            BoardSubtitle = $"Personal bests on every layout driven  ·  ordinal {carItem.Ordinal}";
+            return _store.GetBestByCar(carItem.Ordinal, piMin, piMax)
+                .Select(b => (Best: b, Track: _catalog.GetTrack(b.Lap.TrackOrdinal)))
+                .OrderBy(x => x.Track.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .Select((x, i) => Entry(x.Best, i, x.Track, x.Track.Venue, x.Track.Layout));
+        }
+
+        BoardTitle = IsTrackMode ? "Select a track" : "Select a car";
+        BoardSubtitle = IsTrackMode
+            ? "Pick a venue and layout on the left to see the best time of every car you've driven there."
+            : "Pick a car on the left to see its best time on every layout.";
+        return [];
     }
 
-    private static string AvgSpeed(TrackInfo t, double lapTime) =>
-        t.LengthKm is { } km && lapTime > 0 ? $"{km / (lapTime / 3600):0.0} km/h" : "";
+    private static LeaderboardEntry Entry(BestLap b, int index, TrackInfo track, string name, string subName, string gap = "") => new()
+    {
+        Rank = index + 1,
+        TrackOrdinal = b.Lap.TrackOrdinal,
+        CarOrdinal = b.Lap.CarOrdinal,
+        Name = name,
+        SubName = subName,
+        LapTime = b.Lap.LapTime,
+        Gap = gap,
+        AvgSpeed = track.LengthKm is { } km && b.Lap.LapTime > 0 ? $"{km / (b.Lap.LapTime / 3600):0.0} km/h" : "",
+        Pi = b.Lap.CarPerformanceIndex,
+        LapCount = b.LapCount,
+        RecordedAt = b.Lap.RecordedAt,
+    };
 
     private void RefreshHistory()
     {
@@ -327,9 +328,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         HistoryTitle = $"All laps · {_catalog.GetCar(e.CarOrdinal).DisplayName} @ {_catalog.GetTrack(e.TrackOrdinal).DisplayName}";
     }
 
-    private void ShowEntryInOtherView(LeaderboardEntry? e)
+    /// <summary>
+    /// Track view → this car on all tracks; car view → full leaderboard of this track.
+    /// Selects first, then switches mode, so the same (track, car) row stays selected.
+    /// </summary>
+    private void ShowEntryInOtherView(LeaderboardEntry e)
     {
-        if (e == null) return;
         if (IsTrackMode)
         {
             ShowAllCars = ShowAllCars || CarList.All(c => c.Ordinal != e.CarOrdinal);
@@ -343,13 +347,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Switches to the track view with the given layout selected.</summary>
+    private void ShowTrack(int ordinal)
+    {
+        ModeIndex = (int)BrowseMode.Tracks;
+        SelectTrack(ordinal);
+    }
+
     private void SelectTrack(int ordinal)
     {
         if (!string.IsNullOrEmpty(TrackSearch)) TrackSearch = "";
         foreach (var v in Venues)
         {
-            var l = v.Layouts.FirstOrDefault(x => x.Ordinal == ordinal);
-            if (l == null) continue;
+            if (v.Layouts.FirstOrDefault(x => x.Ordinal == ordinal) is not { } l) continue;
             v.IsExpanded = true;
             SelectedLayout = l;
             return;
@@ -360,18 +370,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void RenameTrack()
     {
-        if (SelectedLayout is not { } l) return;
-        if (_dialogs.EditTrackName(l.Track) is not { } r) return;
-        _store.SetTrackName(l.Ordinal, r.Venue, r.Layout);
-        _catalog.ApplyTrackOverride(l.Ordinal, r.Venue, r.Layout);
-        ReloadSummaries();
-        RefreshLeaderboard();
-    }
-
-    private void RenameCar()
-    {
-        if (SelectedCar is not { } c) return;
-        RenameCarOrdinal(c.Ordinal);
+        if (SelectedLayout?.Track is not { } track || _dialogs.EditTrackName(track) is not { } r) return;
+        _store.SetTrackName(track.Ordinal, r.Venue, r.Layout);
+        _catalog.ApplyTrackOverride(track.Ordinal, r.Venue, r.Layout);
+        Reload();
     }
 
     public void RenameCarOrdinal(int ordinal)
@@ -379,18 +381,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_dialogs.EditCarName(_catalog.GetCar(ordinal)) is not { } r) return;
         _store.SetCarName(ordinal, r.Year, r.Make, r.Model);
         _catalog.ApplyCarOverride(ordinal, r.Year, r.Make, r.Model);
-        ReloadSummaries();
-        RefreshLeaderboard();
+        Reload();
     }
 
-    private void DeleteLap(LapHistoryItem? item)
+    private void DeleteLap(LapHistoryItem item)
     {
-        if (item == null) return;
         if (!_dialogs.Confirm($"Delete the {item.LapTimeText} lap from {item.DateText}?\n\nUse this for laps the game invalidated (track limits, collisions) – telemetry can't tell those apart.")) return;
         _store.DeleteLap(item.Id);
-        ReloadSummaries();
-        RefreshLeaderboard();
+        Reload();
     }
+
+    private void EditSettings()
+    {
+        var edited = _settings.Clone();
+        if (!_dialogs.EditSettings(edited)) return;
+        _settings = edited;
+        _settings.Save();
+        StartListener();
+    }
+
+    // ───────────────────────── Import / export (hidden in the UI) ─────────────────────────
 
     private void Export()
     {
@@ -409,6 +419,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try { File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true)); }
         catch (Exception ex) { _dialogs.ShowError($"Could not write {path}:\n{ex.Message}"); }
     }
+
+    private static string Csv(string s) => s.Contains(',') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
 
     private bool _isImporting;
     public bool IsImporting { get => _isImporting; private set => Set(ref _isImporting, value); }
@@ -429,32 +441,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var (a, e) = _store.SaveLaps(results.SelectMany(r => r.Laps));
                 return (results, a, e);
             });
-
-            ReloadSummaries();
-            RefreshLeaderboard();
-
-            var failed = files.Where(f => f.Error != null).ToList();
-            var tracks = files.SelectMany(f => f.Laps).Select(l => _catalog.GetTrack(l.TrackOrdinal).DisplayName).Distinct().ToList();
-            var sb = new StringBuilder();
-            sb.AppendLine($"Read {files.Count} file{(files.Count == 1 ? "" : "s")} from {folder}.");
-            sb.AppendLine();
-            sb.AppendLine($"{added} new lap{(added == 1 ? "" : "s")} imported" +
-                          (existing > 0 ? $", {existing} already in the leaderboard (updated)." : "."));
-            if (tracks.Count > 0) sb.AppendLine($"Tracks: {string.Join(", ", tracks.Take(8))}{(tracks.Count > 8 ? ", …" : "")}");
-            if (failed.Count > 0)
-            {
-                sb.AppendLine();
-                sb.AppendLine($"{failed.Count} file{(failed.Count == 1 ? "" : "s")} skipped:");
-                foreach (var f in failed.Take(10)) sb.AppendLine($"  {Path.GetFileName(f.FilePath)}: {f.Error}");
-            }
-            _dialogs.ShowInfo(sb.ToString());
+            Reload();
+            _dialogs.ShowInfo(ImportReport(folder, files, added, existing));
 
             // Show the result: jump to the first imported track if nothing is selected yet.
             if (SelectedLayout == null && files.SelectMany(f => f.Laps).FirstOrDefault() is { } first)
-            {
-                ModeIndex = (int)BrowseMode.Tracks;
-                SelectTrack(first.TrackOrdinal);
-            }
+                ShowTrack(first.TrackOrdinal);
         }
         catch (Exception ex)
         {
@@ -466,25 +458,31 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static string Csv(string s) => s.Contains(',') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
-
-    private void EditSettings()
+    private string ImportReport(string folder, IReadOnlyList<ImportFileResult> files, int added, int existing)
     {
-        var copy = new AppSettings
+        var failed = files.Where(f => f.Error != null).ToList();
+        var tracks = files.SelectMany(f => f.Laps).Select(l => _catalog.GetTrack(l.TrackOrdinal).DisplayName).Distinct().ToList();
+        var sb = new StringBuilder();
+        sb.AppendLine($"Read {Count(files.Count, "file")} from {folder}.");
+        sb.AppendLine();
+        sb.AppendLine($"{Count(added, "new lap")} imported" +
+                      (existing > 0 ? $", {existing} already in the leaderboard (updated)." : "."));
+        if (tracks.Count > 0) sb.AppendLine($"Tracks: {string.Join(", ", tracks.Take(8))}{(tracks.Count > 8 ? ", …" : "")}");
+        if (failed.Count > 0)
         {
-            ListenPort = _settings.ListenPort,
-            ForwardEnabled = _settings.ForwardEnabled,
-            ForwardHost = _settings.ForwardHost,
-            ForwardPort = _settings.ForwardPort,
-            ImportFolder = _settings.ImportFolder,
-        };
-        if (!_dialogs.EditSettings(copy)) return;
-        _settings = copy;
-        _settings.Save();
-        StartListener();
+            sb.AppendLine();
+            sb.AppendLine($"{Count(failed.Count, "file")} skipped:");
+            foreach (var f in failed.Take(10)) sb.AppendLine($"  {Path.GetFileName(f.FilePath)}: {f.Error}");
+        }
+        return sb.ToString();
     }
 
     // ───────────────────────── Telemetry ─────────────────────────
+
+    public int ListenPort => _settings.ListenPort;
+
+    private string? _listenerError;
+    public string? ListenerError { get => _listenerError; private set => Set(ref _listenerError, value); }
 
     private void StartListener()
     {
@@ -492,16 +490,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _listener = null;
         _formatWarning = null;
 
-        IPEndPoint? forward = null;
-        if (_settings.ForwardEnabled)
-        {
-            if (IPAddress.TryParse(_settings.ForwardHost, out var ip) && _settings.ForwardPort != _settings.ListenPort)
-                forward = new IPEndPoint(ip, _settings.ForwardPort);
-            else
-                _dialogs.ShowError("Forwarding disabled: the forward address is invalid or uses the listen port.");
-        }
-
-        var listener = new TelemetryListener(_settings.ListenPort, forward);
+        var listener = new TelemetryListener(_settings.ListenPort, ForwardEndpoint());
         listener.PacketReceived += OnPacket;
         listener.UnsupportedPacket += (fmt, len) => _formatWarning = fmt == PacketFormat.Sled
             ? "Game is sending 'Sled' packets (no lap times). Set Data Out packet format to 'Car Dash'."
@@ -520,10 +509,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ListenPort));
     }
 
-    public int ListenPort => _settings.ListenPort;
-
-    private string? _listenerError;
-    public string? ListenerError { get => _listenerError; private set => Set(ref _listenerError, value); }
+    private IPEndPoint? ForwardEndpoint()
+    {
+        if (!_settings.ForwardEnabled) return null;
+        if (IPAddress.TryParse(_settings.ForwardHost, out var ip) && _settings.ForwardPort != _settings.ListenPort)
+            return new IPEndPoint(ip, _settings.ForwardPort);
+        _dialogs.ShowError("Forwarding disabled: the forward address is invalid or uses the listen port.");
+        return null;
+    }
 
     // Receive thread.
     private void OnPacket(ForzaPacket p)
@@ -561,35 +554,29 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _dispatcher.BeginInvoke(() => ListenerError = $"Failed to save lap: {ex.Message}");
             return;
         }
+        _dispatcher.BeginInvoke(() => ShowCompletedLap(lap, previousPb));
+    }
 
-        _dispatcher.BeginInvoke(() =>
+    private void ShowCompletedLap(LapRecord lap, double? previousPb)
+    {
+        var time = LapTimeFormat.Format(lap.LapTime);
+        if (previousPb == null || lap.LapTime < previousPb - 0.0005)
         {
-            bool isPb = previousPb == null || lap.LapTime < previousPb - 0.0005;
-            if (isPb)
-            {
-                LivePb = lap.LapTime;
-                Toast = previousPb == null
-                    ? $"First time set: {LapTimeFormat.Format(lap.LapTime)}"
-                    : FormattableString.Invariant($"New personal best! {LapTimeFormat.Format(lap.LapTime)}  (−{previousPb - lap.LapTime:0.000}s)");
-            }
-            else
-            {
-                Toast = FormattableString.Invariant($"Lap {lap.LapNumber}: {LapTimeFormat.Format(lap.LapTime)}  (+{lap.LapTime - previousPb:0.000}s to PB)");
-            }
-            ToastIsPb = isPb;
-            _toastUntil = DateTime.UtcNow.AddSeconds(8);
+            LivePb = lap.LapTime;
+            ShowToast(previousPb == null
+                ? $"First time set: {time}"
+                : FormattableString.Invariant($"New personal best! {time}  (−{previousPb - lap.LapTime:0.000}s)"), isPb: true);
+        }
+        else
+        {
+            ShowToast(FormattableString.Invariant($"Lap {lap.LapNumber}: {time}  (+{lap.LapTime - previousPb:0.000}s to PB)"), isPb: false);
+        }
 
-            // Rewinds re-report the same lap number: replace it in the session list.
-            var stored = new StoredLap(0, lap.SessionId, lap.TrackOrdinal, lap.CarOrdinal, lap.CarClass,
-                lap.CarPerformanceIndex, lap.DrivetrainType, lap.LapNumber, lap.LapTime, lap.IsGameSessionBest, lap.RecordedAt);
-            var existing = SessionLaps.FirstOrDefault(s => s.LapNumber == lap.LapNumber);
-            if (existing != null) SessionLaps.Remove(existing);
-            var best = LivePb ?? lap.LapTime;
-            SessionLaps.Insert(0, new LapHistoryItem(stored, best));
+        // Rewinds re-report the same lap number: replace it in the session list.
+        if (SessionLaps.FirstOrDefault(s => s.LapNumber == lap.LapNumber) is { } existing) SessionLaps.Remove(existing);
+        SessionLaps.Insert(0, new LapHistoryItem(StoredLap.From(lap), LivePb ?? lap.LapTime));
 
-            ReloadSummaries();
-            RefreshLeaderboard();
-        });
+        Reload();
     }
 
     // ───────────────────────── Live panel (UI thread) ─────────────────────────
@@ -632,6 +619,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool ToastIsPb { get => _toastIsPb; private set => Set(ref _toastIsPb, value); }
     private DateTime _toastUntil;
 
+    private void ShowToast(string text, bool isPb)
+    {
+        Toast = text;
+        ToastIsPb = isPb;
+        _toastUntil = DateTime.UtcNow.AddSeconds(8);
+    }
+
     private string? _warning;
     public string? Warning { get => _warning; private set => Set(ref _warning, value); }
 
@@ -661,29 +655,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         LiveTrack = _catalog.GetTrack(live.TrackOrdinal).DisplayName;
-        LiveCar = $"{_catalog.GetCar(live.CarOrdinal).DisplayName}  ·  {PerformanceClass.FromPi(live.CarPerformanceIndex)} {live.CarPerformanceIndex}";
+        LiveCar = $"{_catalog.GetCar(live.CarOrdinal).DisplayName}  ·  {PerformanceClass.Label(live.CarPerformanceIndex)}";
         LiveLap = live.RacePosition > 0 ? $"Lap {live.LapNumber + 1}  ·  P{live.RacePosition}" : $"Lap {live.LapNumber + 1}";
         LiveCurrent = LapTimeFormat.Format(live.CurrentLap);
         LiveLast = LapTimeFormat.Format(live.LastLap);
         LiveBest = LapTimeFormat.Format(live.BestLap);
     }
-
-    private void GoToLive()
-    {
-        if (_live is not { } live) return;
-        ModeIndex = (int)BrowseMode.Tracks;
-        SelectTrack(live.TrackOrdinal);
-    }
-
-    public RelayCommand RenameTrackCommand { get; }
-    public RelayCommand RenameCarCommand { get; }
-    public RelayCommand DeleteLapCommand { get; }
-    public RelayCommand ExportCommand { get; }
-    public RelayCommand ImportCommand { get; }
-    public RelayCommand SettingsCommand { get; }
-    public RelayCommand OpenDataFolderCommand { get; }
-    public RelayCommand GoToLiveCommand { get; }
-    public RelayCommand ShowEntryInOtherViewCommand { get; }
 
     public void Dispose()
     {

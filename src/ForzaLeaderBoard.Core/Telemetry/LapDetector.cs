@@ -22,8 +22,7 @@ public sealed record LiveState(
     double CurrentLap,
     double LastLap,
     double BestLap,
-    int RacePosition,
-    float SpeedKmh);
+    int RacePosition);
 
 /// <summary>
 /// Turns a stream of telemetry packets into completed laps.
@@ -65,8 +64,6 @@ public sealed class LapDetector
 
     public event Action<LapRecord>? LapCompleted;
     public event Action<string, int, int>? SessionStarted; // sessionId, track, car
-
-    public string? CurrentSessionId => _hasSession ? _sessionId : null;
 
     public LiveState? Process(in ForzaPacket p)
     {
@@ -114,7 +111,7 @@ public sealed class LapDetector
         _lastLastLap = p.LastLap;
 
         return new LiveState(track, p.CarOrdinal, p.CarPerformanceIndex, p.LapNumber,
-            p.CurrentLap, p.LastLap, p.BestLap, p.RacePosition, p.Speed * 3.6f);
+            p.CurrentLap, p.LastLap, p.BestLap, p.RacePosition);
     }
 
     private void StartSession(int track, in ForzaPacket p)

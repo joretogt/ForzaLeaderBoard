@@ -6,7 +6,12 @@ namespace ForzaLeaderBoard.Core.Data;
 
 public sealed record StoredLap(
     long Id, string SessionId, int TrackOrdinal, int CarOrdinal, int CarClass, int CarPerformanceIndex,
-    int DrivetrainType, int LapNumber, double LapTime, bool IsGameSessionBest, DateTimeOffset RecordedAt);
+    int DrivetrainType, int LapNumber, double LapTime, bool IsGameSessionBest, DateTimeOffset RecordedAt)
+{
+    /// <summary>A lap that has not been read back from the database (no id yet).</summary>
+    public static StoredLap From(LapRecord l) => new(0, l.SessionId, l.TrackOrdinal, l.CarOrdinal, l.CarClass,
+        l.CarPerformanceIndex, l.DrivetrainType, l.LapNumber, l.LapTime, l.IsGameSessionBest, l.RecordedAt);
+}
 
 /// <summary>Best lap for one (track, car) pair plus how many laps went into it.</summary>
 public sealed record BestLap(StoredLap Lap, int LapCount);
@@ -20,29 +25,16 @@ public sealed record CarOverride(int Ordinal, int? Year, string Make, string Mod
 /// <summary>SQLite persistence for laps and user-entered names. Thread-safe (one connection per call).</summary>
 public sealed class LeaderboardStore
 {
+    private const string LapColumns =
+        "id, session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at";
+
     private readonly string _connectionString;
 
     public LeaderboardStore(string databasePath)
     {
-        DatabasePath = databasePath;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
-        Migrate();
-    }
-
-    public string DatabasePath { get; }
-
-    private SqliteConnection Open()
-    {
-        var c = new SqliteConnection(_connectionString);
-        c.Open();
-        return c;
-    }
-
-    private void Migrate()
-    {
-        using var c = Open();
-        Exec(c, """
+        Execute("""
             PRAGMA journal_mode = WAL;
             CREATE TABLE IF NOT EXISTS laps (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +59,8 @@ public sealed class LeaderboardStore
             """);
     }
 
+    // ───────────── Writes ─────────────
+
     /// <summary>Inserts a lap, or replaces it if the same session lap was re-driven after a rewind.</summary>
     public void SaveLap(LapRecord lap)
     {
@@ -82,12 +76,9 @@ public sealed class LeaderboardStore
         int added = 0, existing = 0;
         foreach (var lap in laps)
         {
-            using (var check = c.CreateCommand())
+            using (var check = Command(c, tx, "SELECT 1 FROM laps WHERE session_id = $s AND lap_number = $n",
+                       ("$s", lap.SessionId), ("$n", lap.LapNumber)))
             {
-                check.Transaction = tx;
-                check.CommandText = "SELECT 1 FROM laps WHERE session_id = $s AND lap_number = $n";
-                check.Parameters.AddWithValue("$s", lap.SessionId);
-                check.Parameters.AddWithValue("$n", lap.LapNumber);
                 if (check.ExecuteScalar() != null) existing++; else added++;
             }
             Upsert(c, tx, lap);
@@ -98,177 +89,120 @@ public sealed class LeaderboardStore
 
     private static void Upsert(SqliteConnection c, SqliteTransaction? tx, LapRecord lap)
     {
-        using var cmd = c.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
+        using var cmd = Command(c, tx, """
             INSERT INTO laps (session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at)
             VALUES ($s, $t, $c, $cc, $pi, $dt, $n, $time, $best, $at)
             ON CONFLICT(session_id, lap_number) DO UPDATE SET
                 lap_time = excluded.lap_time, session_best = excluded.session_best,
                 pi = excluded.pi, car_class = excluded.car_class, recorded_at = excluded.recorded_at;
-            """;
-        cmd.Parameters.AddWithValue("$s", lap.SessionId);
-        cmd.Parameters.AddWithValue("$t", lap.TrackOrdinal);
-        cmd.Parameters.AddWithValue("$c", lap.CarOrdinal);
-        cmd.Parameters.AddWithValue("$cc", lap.CarClass);
-        cmd.Parameters.AddWithValue("$pi", lap.CarPerformanceIndex);
-        cmd.Parameters.AddWithValue("$dt", lap.DrivetrainType);
-        cmd.Parameters.AddWithValue("$n", lap.LapNumber);
-        cmd.Parameters.AddWithValue("$time", lap.LapTime);
-        cmd.Parameters.AddWithValue("$best", lap.IsGameSessionBest ? 1 : 0);
-        cmd.Parameters.AddWithValue("$at", lap.RecordedAt.ToString("O", CultureInfo.InvariantCulture));
+            """,
+            ("$s", lap.SessionId), ("$t", lap.TrackOrdinal), ("$c", lap.CarOrdinal), ("$cc", lap.CarClass),
+            ("$pi", lap.CarPerformanceIndex), ("$dt", lap.DrivetrainType), ("$n", lap.LapNumber),
+            ("$time", lap.LapTime), ("$best", lap.IsGameSessionBest ? 1 : 0),
+            ("$at", lap.RecordedAt.ToString("O", CultureInfo.InvariantCulture)));
         cmd.ExecuteNonQuery();
     }
 
-    public void DeleteLap(long id)
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "DELETE FROM laps WHERE id = $id";
-        cmd.Parameters.AddWithValue("$id", id);
-        cmd.ExecuteNonQuery();
-    }
+    public void DeleteLap(long id) => Execute("DELETE FROM laps WHERE id = $id", ("$id", id));
 
-    public IReadOnlyList<TrackSummary> GetTrackSummaries()
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT track, COUNT(DISTINCT car), COUNT(*), MIN(lap_time) FROM laps GROUP BY track";
-        var list = new List<TrackSummary>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-            list.Add(new TrackSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3)));
-        return list;
-    }
+    public void SetTrackName(int ordinal, string venue, string layout) =>
+        Execute("INSERT OR REPLACE INTO track_names (ordinal, venue, layout) VALUES ($o, $v, $l)",
+            ("$o", ordinal), ("$v", venue), ("$l", layout));
 
-    public IReadOnlyList<CarSummary> GetCarSummaries()
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT car, COUNT(DISTINCT track), COUNT(*), MAX(recorded_at) FROM laps GROUP BY car";
-        var list = new List<CarSummary>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-            list.Add(new CarSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), ParseDate(r.GetString(3))));
-        return list;
-    }
+    public void SetCarName(int ordinal, int? year, string make, string model) =>
+        Execute("INSERT OR REPLACE INTO car_names (ordinal, year, make, model) VALUES ($o, $y, $m, $n)",
+            ("$o", ordinal), ("$y", year), ("$m", make), ("$n", model));
+
+    // ───────────── Reads ─────────────
+
+    public IReadOnlyList<TrackSummary> GetTrackSummaries() =>
+        Query("SELECT track, COUNT(DISTINCT car), COUNT(*), MIN(lap_time) FROM laps GROUP BY track",
+            r => new TrackSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3)));
+
+    public IReadOnlyList<CarSummary> GetCarSummaries() =>
+        Query("SELECT car, COUNT(DISTINCT track), COUNT(*), MAX(recorded_at) FROM laps GROUP BY car",
+            r => new CarSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), ParseDate(r.GetString(3))));
 
     /// <summary>Best lap of every car on a track, optionally restricted to a PI band, fastest first.</summary>
     public IReadOnlyList<BestLap> GetBestByTrack(int track, int piMin = int.MinValue, int piMax = int.MaxValue) =>
-        QueryBest("track = $key", "car", track, piMin, piMax);
+        QueryBest("track", "car", track, piMin, piMax);
 
     /// <summary>Best lap of one car on every track it has driven, optionally restricted to a PI band.</summary>
     public IReadOnlyList<BestLap> GetBestByCar(int car, int piMin = int.MinValue, int piMax = int.MaxValue) =>
-        QueryBest("car = $key", "track", car, piMin, piMax);
+        QueryBest("car", "track", car, piMin, piMax);
 
-    private IReadOnlyList<BestLap> QueryBest(string where, string partition, int key, int piMin, int piMax)
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = $"""
+    private IReadOnlyList<BestLap> QueryBest(string keyColumn, string partition, int key, int piMin, int piMax) =>
+        Query($"""
             SELECT {LapColumns}, cnt FROM (
                 SELECT *,
                        ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY lap_time, recorded_at) AS rn,
                        COUNT(*)     OVER (PARTITION BY {partition}) AS cnt
                 FROM laps
-                WHERE {where} AND pi BETWEEN $piMin AND $piMax
+                WHERE {keyColumn} = $key AND pi BETWEEN $piMin AND $piMax
             ) WHERE rn = 1
             ORDER BY lap_time
-            """;
-        cmd.Parameters.AddWithValue("$key", key);
-        cmd.Parameters.AddWithValue("$piMin", piMin);
-        cmd.Parameters.AddWithValue("$piMax", piMax);
-        var list = new List<BestLap>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-            list.Add(new BestLap(ReadLap(r), r.GetInt32(11)));
-        return list;
-    }
+            """,
+            r => new BestLap(ReadLap(r), r.GetInt32(11)),
+            ("$key", key), ("$piMin", piMin), ("$piMax", piMax));
 
     /// <summary>Every lap for one track/car pair, fastest first.</summary>
-    public IReadOnlyList<StoredLap> GetLaps(int track, int car)
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = $"SELECT {LapColumns} FROM laps WHERE track = $t AND car = $c ORDER BY lap_time, recorded_at";
-        cmd.Parameters.AddWithValue("$t", track);
-        cmd.Parameters.AddWithValue("$c", car);
-        var list = new List<StoredLap>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(ReadLap(r));
-        return list;
-    }
+    public IReadOnlyList<StoredLap> GetLaps(int track, int car) =>
+        Query($"SELECT {LapColumns} FROM laps WHERE track = $t AND car = $c ORDER BY lap_time, recorded_at",
+            ReadLap, ("$t", track), ("$c", car));
 
-    public IReadOnlyList<StoredLap> GetAllLaps()
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = $"SELECT {LapColumns} FROM laps ORDER BY recorded_at";
-        var list = new List<StoredLap>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(ReadLap(r));
-        return list;
-    }
+    public IReadOnlyList<StoredLap> GetAllLaps() =>
+        Query($"SELECT {LapColumns} FROM laps ORDER BY recorded_at", ReadLap);
 
     /// <summary>Fastest lap ever recorded for a track/car, or null.</summary>
     public double? GetPersonalBest(int track, int car)
     {
         using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT MIN(lap_time) FROM laps WHERE track = $t AND car = $c";
-        cmd.Parameters.AddWithValue("$t", track);
-        cmd.Parameters.AddWithValue("$c", car);
+        using var cmd = Command(c, null, "SELECT MIN(lap_time) FROM laps WHERE track = $t AND car = $c", ("$t", track), ("$c", car));
         return cmd.ExecuteScalar() is double d ? d : null;
     }
 
-    public void SetTrackName(int ordinal, string venue, string layout)
+    public IReadOnlyList<TrackOverride> GetTrackOverrides() =>
+        Query("SELECT ordinal, venue, layout FROM track_names",
+            r => new TrackOverride(r.GetInt32(0), r.GetString(1), r.GetString(2)));
+
+    public IReadOnlyList<CarOverride> GetCarOverrides() =>
+        Query("SELECT ordinal, year, make, model FROM car_names",
+            r => new CarOverride(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetString(2), r.GetString(3)));
+
+    // ───────────── Helpers ─────────────
+
+    private SqliteConnection Open()
+    {
+        var c = new SqliteConnection(_connectionString);
+        c.Open();
+        return c;
+    }
+
+    private static SqliteCommand Command(SqliteConnection c, SqliteTransaction? tx, string sql, params (string Name, object? Value)[] args)
+    {
+        var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        foreach (var (name, value) in args) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+
+    private void Execute(string sql, params (string, object?)[] args)
     {
         using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT OR REPLACE INTO track_names (ordinal, venue, layout) VALUES ($o, $v, $l)";
-        cmd.Parameters.AddWithValue("$o", ordinal);
-        cmd.Parameters.AddWithValue("$v", venue);
-        cmd.Parameters.AddWithValue("$l", layout);
+        using var cmd = Command(c, null, sql, args);
         cmd.ExecuteNonQuery();
     }
 
-    public void SetCarName(int ordinal, int? year, string make, string model)
+    private List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params (string, object?)[] args)
     {
         using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT OR REPLACE INTO car_names (ordinal, year, make, model) VALUES ($o, $y, $m, $n)";
-        cmd.Parameters.AddWithValue("$o", ordinal);
-        cmd.Parameters.AddWithValue("$y", (object?)year ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m", make);
-        cmd.Parameters.AddWithValue("$n", model);
-        cmd.ExecuteNonQuery();
-    }
-
-    public IReadOnlyList<TrackOverride> GetTrackOverrides()
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT ordinal, venue, layout FROM track_names";
-        var list = new List<TrackOverride>();
+        using var cmd = Command(c, null, sql, args);
         using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(new TrackOverride(r.GetInt32(0), r.GetString(1), r.GetString(2)));
+        var list = new List<T>();
+        while (r.Read()) list.Add(read(r));
         return list;
     }
-
-    public IReadOnlyList<CarOverride> GetCarOverrides()
-    {
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT ordinal, year, make, model FROM car_names";
-        var list = new List<CarOverride>();
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
-            list.Add(new CarOverride(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetString(2), r.GetString(3)));
-        return list;
-    }
-
-    private const string LapColumns =
-        "id, session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at";
 
     private static StoredLap ReadLap(SqliteDataReader r) => new(
         r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5),
@@ -276,11 +210,4 @@ public sealed class LeaderboardStore
 
     private static DateTimeOffset ParseDate(string s) =>
         DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-
-    private static void Exec(SqliteConnection c, string sql)
-    {
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        cmd.ExecuteNonQuery();
-    }
 }

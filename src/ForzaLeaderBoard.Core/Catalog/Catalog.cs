@@ -122,6 +122,9 @@ public static class PerformanceClass
         _ => "X",
     };
 
+    /// <summary>"A 650"</summary>
+    public static string Label(int pi) => $"{FromPi(pi)} {pi}";
+
     public static readonly string[] All = ["E", "D", "C", "B", "A", "S", "R", "P", "X"];
 
     public static (int Min, int Max) Range(string cls) => cls switch

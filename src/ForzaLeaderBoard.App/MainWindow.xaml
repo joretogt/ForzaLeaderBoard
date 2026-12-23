@@ -14,6 +14,17 @@
     <Window.Resources>
         <inf:BoolToVisibilityConverter x:Key="BoolVis" />
         <inf:NotEmptyToVisibilityConverter x:Key="NotEmptyVis" />
+
+        <!-- Venue / car names: muted until there are times for them. -->
+        <Style x:Key="DrivenName" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasTimes}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Text}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="14">
@@ -85,10 +96,11 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Go to live track" Command="{Binding GoToLiveCommand}" Margin="0,0,6,0" />
-                    <Button Content="Import logs…" Command="{Binding ImportCommand}" Margin="0,0,6,0"
+                    <!-- Hidden for now; set Visibility="Visible" to bring them back. -->
+                    <Button Content="Go to live track" Command="{Binding GoToLiveCommand}" Margin="0,0,6,0" Visibility="Collapsed" />
+                    <Button Content="Import logs…" Command="{Binding ImportCommand}" Margin="0,0,6,0" Visibility="Collapsed"
                             ToolTip="Import lap logs (.json telemetry packets) from a folder, e.g. Documents\ForzaLogs" />
-                    <Button Content="Export CSV" Command="{Binding ExportCommand}" Margin="0,0,6,0" />
+                    <Button Content="Export CSV" Command="{Binding ExportCommand}" Margin="0,0,6,0" Visibility="Collapsed" />
                     <Button Content="Settings" Command="{Binding SettingsCommand}" />
                 </StackPanel>
             </Grid>
@@ -145,9 +157,9 @@
 
                     <!-- search -->
                     <Grid Grid.Row="1" Margin="0,10,0,0">
-                        <TextBox x:Name="TrackSearchBox" Text="{Binding TrackSearch, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox Text="{Binding TrackSearch, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsTrackMode, Converter={StaticResource BoolVis}}" />
-                        <TextBox x:Name="CarSearchBox" Text="{Binding CarSearch, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox Text="{Binding CarSearch, UpdateSourceTrigger=PropertyChanged}"
                                  Visibility="{Binding IsCarMode, Converter={StaticResource BoolVis}}" />
                         <TextBlock IsHitTestVisible="False" Margin="10,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}">
                             <TextBlock.Style>
@@ -207,18 +219,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource Muted}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding HasTimes}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource Text}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource DrivenName}" />
                                         <TextBlock Text="{Binding Summary}" Style="{StaticResource MutedText}" FontSize="11" />
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Text="{Binding Country}" Style="{StaticResource Label}" VerticalAlignment="Center" />
@@ -259,18 +260,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:CarItem}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Muted}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasTimes}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Text}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource DrivenName}" />
                                     <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="11" />
                                 </StackPanel>
                             </DataTemplate>
@@ -300,22 +290,16 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="{Binding BoardTitle}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding BoardSubtitle}" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Grid>
+                        <StackPanel>
+                            <TextBlock Text="{Binding BoardTitle}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding BoardSubtitle}" Style="{StaticResource MutedText}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
 
                         <ListBox Grid.Row="1" Style="{StaticResource Chips}" Margin="0,12,0,8"
                                  ItemsSource="{Binding ClassFilters}" SelectedItem="{Binding ClassFilter}" />
 
                         <!-- Track mode: one row per car -->
-                        <DataGrid Grid.Row="2" x:Name="TrackGrid" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
+                        <DataGrid Grid.Row="2" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
                                   Visibility="{Binding IsTrackMode, Converter={StaticResource BoolVis}}"
                                   MouseDoubleClick="OnEntryDoubleClick">
                             <DataGrid.Columns>
@@ -408,7 +392,7 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <TextBlock Text="{Binding HistoryTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" x:Name="HistoryGrid" RowHeight="28">
+                            <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" RowHeight="28">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="LAP TIME" Binding="{Binding LapTimeText}" Width="100" ElementStyle="{StaticResource MonoCell}" />
                                     <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="80" ElementStyle="{StaticResource GapCell}" />

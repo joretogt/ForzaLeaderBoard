@@ -6,10 +6,10 @@ using ForzaLeaderBoard.App.Infrastructure;
 
 namespace ForzaLeaderBoard.App.Dialogs;
 
-/// <summary>Small themed modal window with a title, body and OK/Cancel.</summary>
+/// <summary>Small themed modal window with a title, body and Save/Cancel.</summary>
 public abstract class DialogBase : Window
 {
-    private readonly StackPanel _body = new();
+    private readonly StackPanel _body = new() { Margin = new Thickness(0, 14, 0, 0) };
 
     protected DialogBase(string title, string? subtitle)
     {
@@ -20,56 +20,51 @@ public abstract class DialogBase : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         Icon = Application.Current.MainWindow?.Icon;
-        Background = (Brush)Application.Current.FindResource("Panel");
+        Background = Res<Brush>("Panel");
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 13;
 
         var root = new StackPanel { Margin = new Thickness(20) };
         root.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold });
-        if (subtitle != null)
-            root.Children.Add(new TextBlock
-            {
-                Text = subtitle, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
-                Style = (Style)Application.Current.FindResource("MutedText"),
-            });
-        _body.Margin = new Thickness(0, 14, 0, 0);
+        if (subtitle != null) root.Children.Add(MutedText(subtitle, top: 4));
         root.Children.Add(_body);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        var ok = new Button { Content = "Save", IsDefault = true, Style = (Style)Application.Current.FindResource("PrimaryButton"), MinWidth = 80 };
-        ok.Click += (_, _) => { if (Validate()) DialogResult = true; };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(ok);
-        root.Children.Add(buttons);
+        var ok = new Button { Content = "Save", IsDefault = true, Style = Res<Style>("PrimaryButton"), MinWidth = 80 };
+        ok.Click += (_, _) => { if (Validate()) DialogResult = true; };
+        root.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 18, 0, 0), Children = { cancel, ok },
+        });
         Content = root;
     }
+
+    protected static T Res<T>(string key) => (T)Application.Current.FindResource(key);
+
+    private static TextBlock MutedText(string text, double top) => new()
+    {
+        Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0), Style = Res<Style>("MutedText"),
+    };
 
     protected virtual bool Validate() => true;
 
     protected TextBox AddField(string label, string value)
     {
-        _body.Children.Add(new TextBlock { Text = label.ToUpperInvariant(), Style = (Style)Application.Current.FindResource("Label"), Margin = new Thickness(0, 6, 0, 4) });
-        var tb = new TextBox { Text = value };
-        _body.Children.Add(tb);
-        return tb;
+        _body.Children.Add(new TextBlock { Text = label.ToUpperInvariant(), Style = Res<Style>("Label"), Margin = new Thickness(0, 6, 0, 4) });
+        return AddElement(new TextBox { Text = value });
     }
 
-    protected CheckBox AddCheck(string label, bool value)
+    protected CheckBox AddCheck(string label, bool value) =>
+        AddElement(new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 12, 0, 0), Foreground = Res<Brush>("Text") });
+
+    protected void AddNote(string text) => AddElement(MutedText(text, top: 12));
+
+    protected T AddElement<T>(T element) where T : UIElement
     {
-        var cb = new CheckBox { Content = label, IsChecked = value, Margin = new Thickness(0, 12, 0, 0), Foreground = (Brush)Application.Current.FindResource("Text") };
-        _body.Children.Add(cb);
-        return cb;
+        _body.Children.Add(element);
+        return element;
     }
-
-    protected void AddNote(string text) =>
-        _body.Children.Add(new TextBlock
-        {
-            Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
-            Style = (Style)Application.Current.FindResource("MutedText"),
-        });
-
-    protected void AddElement(UIElement element) => _body.Children.Add(element);
 
     protected bool TryPort(TextBox tb, string what, out int port)
     {
@@ -83,12 +78,17 @@ public abstract class DialogBase : Window
 
 public sealed class FieldsDialog : DialogBase
 {
-    private readonly List<TextBox> _boxes = [];
+    private readonly List<TextBox> _boxes;
 
     public FieldsDialog(string title, string subtitle, IEnumerable<(string Label, string Value)> fields) : base(title, subtitle)
     {
-        foreach (var (label, value) in fields) _boxes.Add(AddField(label, value));
-        Loaded += (_, _) => { _boxes.FirstOrDefault()?.Focus(); _boxes.FirstOrDefault()?.SelectAll(); };
+        _boxes = fields.Select(f => AddField(f.Label, f.Value)).ToList();
+        Loaded += (_, _) =>
+        {
+            if (_boxes.FirstOrDefault() is not { } first) return;
+            first.Focus();
+            first.SelectAll();
+        };
     }
 
     public string[] Values => _boxes.Select(b => b.Text).ToArray();
@@ -118,16 +118,15 @@ public sealed class SettingsDialog : DialogBase
         var box = AddField("Auto start with Forza (Steam launch option)", option);
         box.IsReadOnly = true;
         box.TextWrapping = TextWrapping.Wrap;
-        box.FontFamily = (FontFamily)Application.Current.FindResource("MonoFont");
+        box.FontFamily = Res<FontFamily>("MonoFont");
         box.FontSize = 11.5;
 
-        var copy = new Button { Content = "Copy", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(12, 3, 12, 3) };
+        var copy = AddElement(new Button { Content = "Copy", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(12, 3, 12, 3) });
         copy.Click += (_, _) =>
         {
             try { Clipboard.SetText(option); copy.Content = "Copied ✓"; }
             catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "Clipboard busy – try again"; }
         };
-        AddElement(copy);
 
         AddNote("In Steam: right-click Forza Motorsport → Properties → General → Launch Options, and paste this. " +
                 "The leaderboard then opens (minimized) when the game starts and closes when it exits. Clear the field to undo.");
@@ -142,9 +141,10 @@ public sealed class SettingsDialog : DialogBase
     {
         if (!TryPort(_port, "Listen port", out var port)) return false;
         int fwdPort = _settings.ForwardPort;
-        if (_fwd.IsChecked == true && !TryPort(_fwdPort, "Forward port", out fwdPort)) return false;
+        bool forward = _fwd.IsChecked == true;
+        if (forward && !TryPort(_fwdPort, "Forward port", out fwdPort)) return false;
         _settings.ListenPort = port;
-        _settings.ForwardEnabled = _fwd.IsChecked == true;
+        _settings.ForwardEnabled = forward;
         _settings.ForwardHost = _fwdHost.Text.Trim();
         _settings.ForwardPort = fwdPort;
         return true;
