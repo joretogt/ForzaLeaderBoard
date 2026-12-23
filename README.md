@@ -1,136 +1,182 @@
 # Forza Leaderboard
 
-A native Windows (WPF, .NET 8) app that listens to **Forza Motorsport** telemetry and keeps a
-local, personal leaderboard: the best lap time for every car on every track layout.
+Your own personal leaderboard for **Forza Motorsport** on PC: the best lap time of every car on every
+track layout, recorded automatically while you drive. Free, runs locally, no account, no internet.
 
-- Browse **by track** (venue → layout, all 73 known layouts listed) to see every car's best lap, gaps and average speed.
-- Browse **by car** to see that car's personal best on every layout it has driven.
-- Filter either view by performance class (E … X, from the car's PI at the time of the lap).
-- Full lap history per car/track, with delete for laps you don't want counted.
-- Live header: current / last / session best / personal best, plus a "new PB" banner.
-- Optional raw packet forwarding so SimHub or other dashboards keep working.
-- Export every lap to CSV.
-- **Import old lap logs**: *Import logs…* reads a folder of JSON telemetry logs (default
-  `Documents\ForzaLogs`). Each file is `{ "packets": [ … ] }` (or a bare array) of Data Out packets
-  with Forza's field names (`carOrdinal`, `trackOrdinal`, `lapNumber`, `lastLap`, `bestLap`,
-  `currentRaceTime`, …). Both one-snapshot-per-lap logs and continuous packet logs work. A file name
-  like `20250815_220446.json` is taken as the session start, which dates each lap. Re-importing the
-  same files never creates duplicates.
+![Forza Leaderboard: best laps on Brands Hatch Indy, lap history with an invalid lap marked](docs/screenshot.png)
 
-## Where the data comes from
+- **By track:** every car's best lap on a layout, with gaps and average speed (all 73 layouts listed).
+- **By car:** that car's best lap on every layout it has driven.
+- **Class filter:** E … X, from the car's PI when the lap was set.
+- **Lap history** per car and track. Delete laps you don't want counted.
+- **Invalid laps are detected:** a cut-track lap that the game refuses as its best is marked
+  *invalid* and never counts as a best time ([how](#invalid-laps)).
+- **Live header:** current, last, session best and personal best lap, plus a "new PB" banner.
+- **Starts and stops with the game** when launched from Steam (optional).
+- **Works next to SimHub** or other dashboards by forwarding the telemetry.
 
-Forza Motorsport doesn't write lap times anywhere on disk. `media\base\db\gamedb.slt` is
-encrypted, and the user folder only holds settings, replays and tunes. So the only source is the
-game's **Data Out** UDP telemetry. The app reads the 331-byte FM (2023) "Car Dash" packet, which
-includes `CarOrdinal`, `TrackOrdinal`, `LapNumber`, `LastLap`, `BestLap` and PI.
+## Download and install
 
-Ordinals are turned into names using the MIT-licensed lists from
-[bluemanos/forza-motorsport-car-track-ordinal](https://github.com/bluemanos/forza-motorsport-car-track-ordinal),
-embedded in the app.
+1. Download **`ForzaLeaderBoard-Setup-<version>.exe`** from the [latest release](../../releases/latest).
+   The release also has a `.zip` with the setup and the documents.
+2. Run it. It installs for your Windows user only, so no admin rights are needed.
 
-## Setup in game
+   Windows may show **"Windows protected your PC"** because the installer isn't code-signed (that
+   costs money, and this is a free hobby project). Click **More info → Run anyway**. You can compare
+   the file with the SHA-256 checksum on the release page if you want to be sure it's the original.
 
-Settings → **Gameplay & HUD** → scroll to **UDP Race Telemetry**:
+Requirements: Windows 10 or 11 (64-bit) and Forza Motorsport (2023) on PC. Nothing else to install.
+
+To uninstall: Windows **Settings → Apps → Installed apps → Forza Leaderboard → Uninstall**. If you use
+Steam auto start, clear the Launch Options first (see below). The uninstaller asks whether to keep
+your lap times.
+
+## Setup
+
+### 1. Turn on telemetry in the game
+
+In Forza Motorsport: **Settings → Gameplay & HUD**, scroll to **UDP Race Telemetry**:
 
 | Option | Value |
 |---|---|
 | Data Out | On |
 | Data Out IP Address | `127.0.0.1` |
-| Data Out IP Port | `5300` (or whatever you set in the app's Settings) |
+| Data Out IP Port | `5300`, or whatever *Listen port* you set in the leaderboard's Settings |
 
-Start the app, drive. Each completed lap is saved automatically.
+Start the leaderboard and drive. Each completed lap is saved automatically.
 
-## Auto start/stop with the game (Steam)
+### 2. Optional: start it automatically with the game (Steam)
 
-Open **Settings** in the app and click **Copy** under *Auto start with Forza*. Then in Steam:
-right-click **Forza Motorsport → Properties → General → Launch Options** and paste. It looks like:
+1. In the leaderboard, open **Settings** and click **Copy** under *Auto start with Forza*.
+2. In Steam, right-click **Forza Motorsport → Properties → General → Launch Options** and paste. It
+   looks like `"C:\…\ForzaLeaderBoard.exe" --launch %command%`.
 
-```
-"D:\…\publish\ForzaLeaderBoard.exe" --launch %command%
-```
+From then on, starting the game from Steam opens the leaderboard minimized, so it doesn't take focus.
+The game is always started first, so a problem in the leaderboard can never stop the game. If the
+leaderboard is already open, it keeps recording and no second copy opens.
 
-From then on, launching the game from Steam starts the leaderboard minimized, so it doesn't steal
-focus. It records while you play and closes about 2 s after the game exits. To keep it open instead,
-untick *Close the leaderboard when the game exits* in Settings; Steam then shows the game as running
-until you close the leaderboard. The game is started
-first, so a problem in the leaderboard can never stop the game. If the leaderboard is already open,
-it keeps recording and no second copy is opened. Closing the window mid-session stops recording.
+When you quit the game, the leaderboard closes too. To keep it open and look at your times, untick
+**Close the leaderboard when the game exits** in Settings. Steam then shows Forza as running until you
+close the leaderboard.
 
-To undo, clear the Launch Options field. If you move the exe, copy the option again from the new
-location.
+To stop auto start, clear the Launch Options field. If you reinstall or move the app, copy the
+option again, because it contains the program's location.
 
-Notes: this only applies to launches through Steam (including `steam://` shortcuts). The Steam
-overlay should still work in game, but check Shift+Tab the first time.
+### 3. Optional: use SimHub or another dashboard too
 
-## Build / run
+Only one program can receive the game's telemetry port. Point the game at the leaderboard, then in
+the leaderboard's Settings tick **Forward packets to another app** and enter the other program's IP
+(usually `127.0.0.1`) and port.
 
-```powershell
-dotnet run --project src/ForzaLeaderBoard.App            # debug
-dotnet publish src/ForzaLeaderBoard.App -c Release -o publish   # → publish\ForzaLeaderBoard.exe (self-contained)
-dotnet test                                               # unit tests
-```
+The full user guide, including troubleshooting, is in [docs/HowTo.txt](docs/HowTo.txt). It's also
+installed with the app, in its Start menu folder.
 
-Try it without the game using the simulator:
+## Invalid laps
 
-```powershell
-dotnet run --project tools/ForzaLeaderBoard.Simulator -- --port 5300 --track 530 --car 2368 --pi 998 --laps 3 --lap 20
-```
+Forza's telemetry has no "lap invalid" flag. But the game never takes an invalid lap as its session
+best lap. So when a lap is **faster** than the game's best lap and the game doesn't take it as the new
+best, the leaderboard marks it **invalid**. It stays in the lap history (in red) but never counts as a
+best time or PB. This was checked against a real recording: clean lap, then a faster cut lap, then
+a clean lap.
 
-`--data <folder>` on the app uses a different data folder (handy for testing).
+It can't catch:
 
-### Installer
+- an invalid lap that is **slower** than your best (the game's best doesn't change either way; such
+  a lap can't become a best, and you can delete it from the history), or
+- an invalid **first** lap of a session, when there's no best lap to compare with yet.
 
-```powershell
-winget install JRSoftware.InnoSetup        # once
-powershell -File installer\build.ps1       # → installer\Output\ForzaLeaderBoard-Setup-<version>.exe
-```
+Other notes:
 
-The setup installs for the current user without admin rights into `%LOCALAPPDATA%\Programs\Forza Leaderboard`.
-It adds a Start menu folder with the app and the user guide (`docs/HowTo.txt`, also shown during
-setup), an optional desktop icon, and an entry in Windows **Apps**, which is how you uninstall it. Running a newer setup upgrades in place. The version comes from `<Version>` in the app's csproj. Uninstalling reminds you to clear
-Steam's Launch Options and asks whether to delete your lap data (default: keep it).
+- **Rewind:** if you rewind back over the line and cross again, the new time replaces the old one, as
+  in the game.
+- Laps are only recorded while the leaderboard is running.
 
-Record raw telemetry for analysis (e.g. to compare a valid and an invalidated lap). Enable
-*Forward packets* to `127.0.0.1:5301` in the app's Settings, then:
+## Your data and privacy
 
-```powershell
-dotnet run --project tools/ForzaLeaderBoard.Capture -- --port 5301 --out D:\captures   # Ctrl+C to stop
-dotnet run --project tools/ForzaLeaderBoard.Capture -- --from D:\captures\capture-….bin   # re-analyse later
-```
+The app doesn't connect to the internet and collects nothing. It only reads the telemetry the game
+sends through its own Data Out setting; it doesn't touch game files and isn't a cheat. The only data
+it sends anywhere is the optional forwarding you set up yourself.
 
-It prints LastLap/BestLap at every lap boundary and writes a `.bin` (raw packets) and a `.csv`
-(every Car Dash field, one row per packet).
+Everything stays in `%LOCALAPPDATA%\ForzaLeaderBoard`:
 
-## Data
+- `leaderboard.db`: all your laps and any names you entered (copy it to back up your times).
+- `settings.json`: ports and options.
+- `tracks.csv` / `cars.csv` (optional): add tracks or cars released after this version, in the same
+  format as `src/ForzaLeaderBoard.Core/Catalog/Data/*.csv`. You can also right-click an unknown
+  track or car in the app to name it.
 
-Everything lives in `%LOCALAPPDATA%\ForzaLeaderBoard`:
+## License and legal
 
-- `leaderboard.db`: SQLite database of every lap and any names you entered.
-- `settings.json`: port and forwarding settings.
-- `tracks.csv` / `cars.csv` (optional): drop files in the same format as
-  `src/ForzaLeaderBoard.Core/Catalog/Data/*.csv` to add tracks or cars released after this build.
-  You can also right-click any unknown track or car in the app to name it.
-
-## License
-
-Forza Leaderboard's own code is MIT licensed (see [LICENSE](LICENSE)). As a fan tool for a
-Microsoft game it must stay free: Microsoft's rules (below) don't allow selling it or adding ads. Bundled components and their
-licenses are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). [DISCLAIMER.txt](docs/DISCLAIMER.txt)
-covers the warranty, the unofficial status and what the app does with data (nothing leaves the PC).
-Setup asks you to accept the disclaimer, and installs all three files next to the exe.
+The code is MIT licensed, see [LICENSE](LICENSE). Bundled components and their licenses are in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), and [DISCLAIMER.txt](docs/DISCLAIMER.txt) covers the
+warranty and the app's unofficial status. As a fan tool for a Microsoft game it must stay free:
+Microsoft's rules don't allow selling it or adding ads.
 
 Forza Motorsport © Microsoft Corporation. Forza Leaderboard was created under Microsoft's
 "[Game Content Usage Rules](https://www.xbox.com/en-US/developers/rules)" using assets from Forza
 Motorsport, and it is not endorsed by or affiliated with Microsoft.
 
-## Known limitations
+Car and track names come from the MIT-licensed lists of
+[bluemanos/forza-motorsport-car-track-ordinal](https://github.com/bluemanos/forza-motorsport-car-track-ordinal).
+Car, manufacturer and track names are trademarks of their respective owners.
 
-- **Invalid laps.** Telemetry has no "lap invalidated" flag, but the game never takes an invalid lap
-  as its session BestLap. So a lap that is faster than the game's BestLap but doesn't become the new
-  BestLap is marked **invalid**: it stays in the lap history (in red) but never counts as a best time
-  or PB. A slower invalid lap can't be detected; it can't become a best either, and you can delete it
-  from the lap history. An invalid *first* lap of a session (nothing to compare with yet) also
-  counts as valid. Laps recorded before this detection existed aren't re-checked.
-- **Rewind.** If you rewind back over the line and cross again, the new time replaces the old one,
-  as the game does.
-- Laps are only recorded while the app is running.
+---
+
+## Building from source
+
+Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows. The app is WPF
+on .NET 8 with SQLite (Microsoft.Data.Sqlite), tested with xUnit.
+
+```powershell
+dotnet run --project src/ForzaLeaderBoard.App                  # run (debug)
+dotnet test                                                    # unit tests
+dotnet publish src/ForzaLeaderBoard.App -c Release -o publish  # → publish\ForzaLeaderBoard.exe (single self-contained file)
+```
+
+`--data <folder>` makes the app use another data folder, which is handy for testing without touching
+your real laps.
+
+### Installer and release bundle
+
+```powershell
+winget install JRSoftware.InnoSetup     # once
+powershell -File installer\build.ps1    # publishes, then builds the setup and the zip
+```
+
+This creates `installer\Output\ForzaLeaderBoard-Setup-<version>.exe` and
+`installer\Output\ForzaLeaderBoard-<version>.zip` (setup, guide, disclaimer, license, notices and a
+SHA-256 checksum). The version comes from `<Version>` in `src/ForzaLeaderBoard.App/ForzaLeaderBoard.App.csproj`.
+Upload both to a GitHub release; build output isn't committed to the repo.
+
+The setup installs per user into `%LOCALAPPDATA%\Programs\Forza Leaderboard`. It asks to accept the
+disclaimer, shows the guide, adds a Start menu folder (app and guide), an optional desktop icon and an
+Apps entry, and closes a running copy first. Installing a newer version upgrades in place.
+
+### Where the data comes from
+
+Forza Motorsport doesn't write lap times anywhere on disk (`media\base\db\gamedb.slt` is encrypted),
+so the only source is the game's **Data Out** UDP telemetry. The app reads the 331-byte FM (2023)
+"Car Dash" packet, which includes `CarOrdinal`, `TrackOrdinal`, `LapNumber`, `LastLap`, `BestLap` and
+PI.
+
+### Developer tools
+
+Simulate laps without the game:
+
+```powershell
+dotnet run --project tools/ForzaLeaderBoard.Simulator -- --port 5300 --track 530 --car 2368 --pi 998 --laps 3 --lap 20
+```
+
+Record raw telemetry for analysis, e.g. to compare a valid and an invalid lap. Tick *Forward packets*
+to `127.0.0.1:5301` in the app's Settings, then:
+
+```powershell
+dotnet run --project tools/ForzaLeaderBoard.Capture -- --port 5301 --out D:\captures      # Ctrl+C to stop
+dotnet run --project tools/ForzaLeaderBoard.Capture -- --from D:\captures\capture-….bin   # analyse again later
+```
+
+It prints LastLap/BestLap at every lap boundary and writes a `.bin` (raw packets) and a `.csv` (every
+Car Dash field, one row per packet).
+
+The app also has CSV export and an importer for JSON telemetry logs. Their buttons are hidden in the
+UI for now (`Visibility="Collapsed"` in `MainWindow.xaml`).
