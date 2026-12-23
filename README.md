@@ -76,6 +76,17 @@ dotnet run --project tools/ForzaLeaderBoard.Simulator -- --port 5300 --track 530
 
 `--data <folder>` on the app uses a different data folder (handy for testing).
 
+Record raw telemetry for analysis (e.g. to compare a valid and an invalidated lap). Enable
+*Forward packets* to `127.0.0.1:5301` in the app's Settings, then:
+
+```powershell
+dotnet run --project tools/ForzaLeaderBoard.Capture -- --port 5301 --out D:\captures   # Ctrl+C to stop
+dotnet run --project tools/ForzaLeaderBoard.Capture -- --from D:\captures\capture-….bin   # re-analyse later
+```
+
+It prints LastLap/BestLap at every lap boundary and writes a `.bin` (raw packets) and a `.csv`
+(every Car Dash field, one row per packet).
+
 ## Data
 
 Everything lives in `%LOCALAPPDATA%\ForzaLeaderBoard`:
@@ -88,9 +99,12 @@ Everything lives in `%LOCALAPPDATA%\ForzaLeaderBoard`:
 
 ## Known limitations
 
-- **Invalid laps.** Telemetry has no "lap invalidated" flag, so a cut-track lap is recorded like any
-  other. Delete it from the lap history. The history marks laps that matched the game's own
-  session best, which can help spot them.
+- **Invalid laps.** Telemetry has no "lap invalidated" flag, but the game never takes an invalid lap
+  as its session BestLap. So a lap that is faster than the game's BestLap but doesn't become the new
+  BestLap is marked **invalid**: it stays in the lap history (in red) but never counts as a best time
+  or PB. A slower invalid lap can't be detected; it can't become a best either, and you can delete it
+  from the lap history. An invalid *first* lap of a session (nothing to compare with yet) also
+  counts as valid. Laps recorded before this detection existed aren't re-checked.
 - **Rewind.** If you rewind back over the line and cross again, the new time replaces the old one,
   as the game does.
 - Laps are only recorded while the app is running.

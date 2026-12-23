@@ -66,6 +66,55 @@ public class LapDetectorTests
     }
 
     [Fact]
+    public void Faster_lap_the_game_does_not_take_as_best_is_invalid()
+    {
+        // Values from a real FM2023 capture: valid, cut (fastest, BestLap unchanged), valid.
+        var (d, laps) = Make();
+        d.Process(P(0, 4.3f));
+        d.Process(P(1, 84.0f, lastLap: 79.693f, bestLap: 79.693f));
+        d.Process(P(2, 144.7f, lastLap: 60.679f, bestLap: 79.693f));
+        for (int i = 0; i < 30; i++) d.Process(P(2, 144.7f + i * 0.016f, lastLap: 60.679f, bestLap: 79.693f));
+        d.Process(P(3, 212.3f, lastLap: 67.646f, bestLap: 67.646f));
+
+        Assert.Equal(new[] { false, true, false }, laps.Select(l => l.IsInvalid));
+        Assert.Equal(60.679, laps[1].LapTime, 3);
+    }
+
+    [Fact]
+    public void Slower_lap_than_best_is_not_marked_invalid()
+    {
+        var (d, laps) = Make();
+        d.Process(P(0, 1));
+        d.Process(P(1, 90, lastLap: 88f, bestLap: 88f));
+        d.Process(P(2, 180, lastLap: 90f, bestLap: 88f));
+        Assert.All(laps, l => Assert.False(l.IsInvalid));
+        Assert.Equal(2, laps.Count);
+    }
+
+    [Fact]
+    public void Invalid_verdict_waits_for_a_late_best_lap_update()
+    {
+        var (d, laps) = Make();
+        d.Process(P(0, 1));
+        d.Process(P(1, 90, lastLap: 90f, bestLap: 90f));
+        d.Process(P(2, 178, lastLap: 88f, bestLap: 90f)); // BestLap one packet behind
+        Assert.Single(laps);
+        d.Process(P(2, 178.02f, lastLap: 88f, bestLap: 88f));
+        Assert.Equal(2, laps.Count);
+        Assert.False(laps[1].IsInvalid);
+        Assert.True(laps[1].IsGameSessionBest);
+    }
+
+    [Fact]
+    public void Lap_is_not_judged_when_game_reports_no_best()
+    {
+        var (d, laps) = Make();
+        d.Process(P(0, 1));
+        d.Process(P(1, 90, lastLap: 90f)); // BestLap stays 0
+        Assert.False(Assert.Single(laps).IsInvalid);
+    }
+
+    [Fact]
     public void Joining_mid_session_does_not_record_a_bogus_lap()
     {
         var (d, laps) = Make();

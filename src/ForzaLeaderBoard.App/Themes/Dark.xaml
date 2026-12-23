@@ -303,6 +303,15 @@
         <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
         <Setter Property="Foreground" Value="{StaticResource Muted}" />
     </Style>
+    <!-- Gap cell of a lap row (LapHistoryItem): "invalid" stands out. -->
+    <Style x:Key="LapGapCell" TargetType="TextBlock" BasedOn="{StaticResource GapCell}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsInvalid}" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                <Setter Property="ToolTip" Value="The game didn't accept this lap as its best although it was faster (track limits). It doesn't count for best times." />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
 
     <!-- Slim dark scrollbars -->
     <Style x:Key="ScrollThumb" TargetType="Thumb">

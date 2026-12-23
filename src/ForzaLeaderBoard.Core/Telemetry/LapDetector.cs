@@ -1,6 +1,9 @@
 namespace ForzaLeaderBoard.Core.Telemetry;
 
-/// <summary>A completed lap as reported by the game.</summary>
+/// <summary>
+/// A completed lap as reported by the game. <see cref="IsInvalid"/>: the game refused it as its
+/// session best although it was faster (track cut etc.), so it must not count as a best time.
+/// </summary>
 public sealed record LapRecord(
     string SessionId,
     int TrackOrdinal,
@@ -11,7 +14,8 @@ public sealed record LapRecord(
     int LapNumber,
     double LapTime,
     bool IsGameSessionBest,
-    DateTimeOffset RecordedAt);
+    DateTimeOffset RecordedAt,
+    bool IsInvalid = false);
 
 /// <summary>Live state of the car currently on track.</summary>
 public sealed record LiveState(
@@ -33,6 +37,11 @@ public sealed record LiveState(
 /// (SessionId, LapNumber): if the player rewinds back over the line and
 /// crosses again, the same key is reported again with the new time and the
 /// store replaces the earlier one, matching what the game does.
+///
+/// Telemetry has no "invalid" flag, but the game never takes an invalid lap as its
+/// BestLap. So a lap faster than the previous BestLap that does not become the new
+/// BestLap is marked invalid. (Slower invalid laps can't be told apart, but they
+/// can't become a best time either.)
 /// </summary>
 public sealed class LapDetector
 {
@@ -51,10 +60,12 @@ public sealed class LapDetector
     private int _lastLapNumber;
     private float _lastRaceTime;
     private float _lastLastLap;
+    private float _lastBestLap;
 
     private bool _pending;
     private int _pendingLapNumber;
     private float _pendingPrevLastLap;
+    private float _pendingPrevBestLap;
     private int _pendingPackets;
 
     public LapDetector(Func<DateTimeOffset>? clock = null)
@@ -91,6 +102,7 @@ public sealed class LapDetector
             _pending = true;
             _pendingLapNumber = p.LapNumber;
             _pendingPrevLastLap = _lastLastLap;
+            _pendingPrevBestLap = _lastBestLap;
             _pendingPackets = 0;
         }
         else if (p.LapNumber < _lastLapNumber)
@@ -109,6 +121,7 @@ public sealed class LapDetector
         _lastLapNumber = p.LapNumber;
         _lastRaceTime = p.CurrentRaceTime;
         _lastLastLap = p.LastLap;
+        _lastBestLap = p.BestLap;
 
         return new LiveState(track, p.CarOrdinal, p.CarPerformanceIndex, p.LapNumber,
             p.CurrentLap, p.LastLap, p.BestLap, p.RacePosition);
@@ -123,6 +136,7 @@ public sealed class LapDetector
         _lastLapNumber = p.LapNumber;
         _lastRaceTime = p.CurrentRaceTime;
         _lastLastLap = p.LastLap;
+        _lastBestLap = p.BestLap;
         _pending = false;
         SessionStarted?.Invoke(_sessionId, track, p.CarOrdinal);
     }
@@ -148,16 +162,25 @@ public sealed class LapDetector
             return;
         }
 
-        _pending = false;
-
         float lapTime = p.LastLap;
+        bool isGameBest = p.BestLap > 0 && Math.Abs(p.BestLap - lapTime) < 0.0005f;
+        bool fasterThanBest = _pendingPrevBestLap <= 0 || lapTime < _pendingPrevBestLap - 0.0005f;
+        // Only judge when the game is tracking a best at all (BestLap stays 0 in some modes,
+        // and after an invalid first lap): otherwise there is nothing to compare with.
+        bool gameTracksBest = _pendingPrevBestLap > 0 || p.BestLap > 0;
+        bool invalid = gameTracksBest && fasterThanBest && !isGameBest;
+
+        // In captures BestLap updates on the same packet as LastLap; still give it
+        // until the timeout to catch up before calling the lap invalid.
+        if (invalid && !force && _pendingPackets < PendingTimeoutPackets)
+            return;
+
+        _pending = false;
         if (lapTime > MaxPlausibleLapSeconds)
             return;
 
         LapCompleted?.Invoke(new LapRecord(
             _sessionId, _track, _car, p.CarClass, p.CarPerformanceIndex, p.DrivetrainType,
-            _pendingLapNumber, Math.Round(lapTime, 3),
-            IsGameSessionBest: p.BestLap > 0 && Math.Abs(p.BestLap - lapTime) < 0.0005f,
-            _clock()));
+            _pendingLapNumber, Math.Round(lapTime, 3), isGameBest, _clock(), invalid));
     }
 }

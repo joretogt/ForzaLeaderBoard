@@ -323,7 +323,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
         var laps = _store.GetLaps(e.TrackOrdinal, e.CarOrdinal);
-        double best = laps.Count > 0 ? laps.Min(l => l.LapTime) : 0;
+        double best = laps.Where(l => !l.IsInvalid).Select(l => l.LapTime).DefaultIfEmpty(0).Min();
         foreach (var l in laps) LapHistory.Add(new LapHistoryItem(l, best));
         HistoryTitle = $"All laps · {_catalog.GetCar(e.CarOrdinal).DisplayName} @ {_catalog.GetTrack(e.TrackOrdinal).DisplayName}";
     }
@@ -560,7 +560,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void ShowCompletedLap(LapRecord lap, double? previousPb)
     {
         var time = LapTimeFormat.Format(lap.LapTime);
-        if (previousPb == null || lap.LapTime < previousPb - 0.0005)
+        if (lap.IsInvalid)
+        {
+            ShowToast($"Lap {lap.LapNumber}: {time}  invalid, not counted", isPb: false);
+        }
+        else if (previousPb == null || lap.LapTime < previousPb - 0.0005)
         {
             LivePb = lap.LapTime;
             ShowToast(previousPb == null

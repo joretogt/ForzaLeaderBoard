@@ -77,10 +77,11 @@ public sealed class LapHistoryItem(StoredLap lap, double best)
     public long Id => lap.Id;
     public int LapNumber => lap.LapNumber;
     public string LapTimeText => LapTimeFormat.Format(lap.LapTime);
-    public string Gap => LapTimeFormat.FormatGap(lap.LapTime - best);
+    public string Gap => lap.IsInvalid ? "invalid" : LapTimeFormat.FormatGap(lap.LapTime - best);
     public string ClassText => PerformanceClass.Label(lap.CarPerformanceIndex);
     public string DateText => Date(lap.RecordedAt);
     public string SessionBest => lap.IsGameSessionBest ? "✓" : "";
+    public bool IsInvalid => lap.IsInvalid;
 }
 
 public sealed class ClassFilterOption(string label, string? cls)

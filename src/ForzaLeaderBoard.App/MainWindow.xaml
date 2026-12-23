@@ -395,7 +395,7 @@
                             <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" RowHeight="28">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="LAP TIME" Binding="{Binding LapTimeText}" Width="100" ElementStyle="{StaticResource MonoCell}" />
-                                    <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="80" ElementStyle="{StaticResource GapCell}" />
+                                    <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="80" ElementStyle="{StaticResource LapGapCell}" />
                                     <DataGridTextColumn Header="CLASS" Binding="{Binding ClassText}" Width="70" ElementStyle="{StaticResource MonoCell}" />
                                     <DataGridTextColumn Header="LAP #" Binding="{Binding LapNumber}" Width="55" ElementStyle="{StaticResource MutedCell}" />
                                     <DataGridTextColumn Header="GAME BEST" Binding="{Binding SessionBest}" Width="80" ElementStyle="{StaticResource MutedCell}">
@@ -432,7 +432,7 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="LAP #" Binding="{Binding LapNumber}" Width="55" ElementStyle="{StaticResource MutedCell}" />
                                     <DataGridTextColumn Header="TIME" Binding="{Binding LapTimeText}" Width="100" ElementStyle="{StaticResource MonoCell}" />
-                                    <DataGridTextColumn Header="TO PB" Binding="{Binding Gap}" Width="*" ElementStyle="{StaticResource GapCell}" />
+                                    <DataGridTextColumn Header="TO PB" Binding="{Binding Gap}" Width="*" ElementStyle="{StaticResource LapGapCell}" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Grid.Row="1" Style="{StaticResource MutedText}" HorizontalAlignment="Center" VerticalAlignment="Center"

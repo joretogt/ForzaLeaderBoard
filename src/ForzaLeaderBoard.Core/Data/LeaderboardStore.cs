@@ -6,11 +6,12 @@ namespace ForzaLeaderBoard.Core.Data;
 
 public sealed record StoredLap(
     long Id, string SessionId, int TrackOrdinal, int CarOrdinal, int CarClass, int CarPerformanceIndex,
-    int DrivetrainType, int LapNumber, double LapTime, bool IsGameSessionBest, DateTimeOffset RecordedAt)
+    int DrivetrainType, int LapNumber, double LapTime, bool IsGameSessionBest, DateTimeOffset RecordedAt,
+    bool IsInvalid = false)
 {
     /// <summary>A lap that has not been read back from the database (no id yet).</summary>
     public static StoredLap From(LapRecord l) => new(0, l.SessionId, l.TrackOrdinal, l.CarOrdinal, l.CarClass,
-        l.CarPerformanceIndex, l.DrivetrainType, l.LapNumber, l.LapTime, l.IsGameSessionBest, l.RecordedAt);
+        l.CarPerformanceIndex, l.DrivetrainType, l.LapNumber, l.LapTime, l.IsGameSessionBest, l.RecordedAt, l.IsInvalid);
 }
 
 /// <summary>Best lap for one (track, car) pair plus how many laps went into it.</summary>
@@ -26,7 +27,7 @@ public sealed record CarOverride(int Ordinal, int? Year, string Make, string Mod
 public sealed class LeaderboardStore
 {
     private const string LapColumns =
-        "id, session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at";
+        "id, session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at, invalid";
 
     private readonly string _connectionString;
 
@@ -48,6 +49,7 @@ public sealed class LeaderboardStore
                 lap_time      REAL    NOT NULL,
                 session_best  INTEGER NOT NULL,
                 recorded_at   TEXT    NOT NULL,
+                invalid       INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(session_id, lap_number)
             );
             CREATE INDEX IF NOT EXISTS ix_laps_track_car ON laps(track, car, lap_time);
@@ -57,6 +59,10 @@ public sealed class LeaderboardStore
             CREATE TABLE IF NOT EXISTS car_names (
                 ordinal INTEGER PRIMARY KEY, year INTEGER NULL, make TEXT NOT NULL, model TEXT NOT NULL);
             """);
+
+        // Databases created before invalid-lap detection: add the column (existing laps count as valid).
+        if (!Query("SELECT name FROM pragma_table_info('laps')", r => r.GetString(0)).Contains("invalid"))
+            Execute("ALTER TABLE laps ADD COLUMN invalid INTEGER NOT NULL DEFAULT 0");
     }
 
     // ───────────── Writes ─────────────
@@ -90,16 +96,17 @@ public sealed class LeaderboardStore
     private static void Upsert(SqliteConnection c, SqliteTransaction? tx, LapRecord lap)
     {
         using var cmd = Command(c, tx, """
-            INSERT INTO laps (session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at)
-            VALUES ($s, $t, $c, $cc, $pi, $dt, $n, $time, $best, $at)
+            INSERT INTO laps (session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at, invalid)
+            VALUES ($s, $t, $c, $cc, $pi, $dt, $n, $time, $best, $at, $inv)
             ON CONFLICT(session_id, lap_number) DO UPDATE SET
                 lap_time = excluded.lap_time, session_best = excluded.session_best,
-                pi = excluded.pi, car_class = excluded.car_class, recorded_at = excluded.recorded_at;
+                pi = excluded.pi, car_class = excluded.car_class, recorded_at = excluded.recorded_at,
+                invalid = excluded.invalid;
             """,
             ("$s", lap.SessionId), ("$t", lap.TrackOrdinal), ("$c", lap.CarOrdinal), ("$cc", lap.CarClass),
             ("$pi", lap.CarPerformanceIndex), ("$dt", lap.DrivetrainType), ("$n", lap.LapNumber),
             ("$time", lap.LapTime), ("$best", lap.IsGameSessionBest ? 1 : 0),
-            ("$at", lap.RecordedAt.ToString("O", CultureInfo.InvariantCulture)));
+            ("$at", lap.RecordedAt.ToString("O", CultureInfo.InvariantCulture)), ("$inv", lap.IsInvalid ? 1 : 0));
         cmd.ExecuteNonQuery();
     }
 
@@ -116,11 +123,11 @@ public sealed class LeaderboardStore
     // ───────────── Reads ─────────────
 
     public IReadOnlyList<TrackSummary> GetTrackSummaries() =>
-        Query("SELECT track, COUNT(DISTINCT car), COUNT(*), MIN(lap_time) FROM laps GROUP BY track",
+        Query("SELECT track, COUNT(DISTINCT car), COUNT(*), MIN(lap_time) FROM laps WHERE invalid = 0 GROUP BY track",
             r => new TrackSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3)));
 
     public IReadOnlyList<CarSummary> GetCarSummaries() =>
-        Query("SELECT car, COUNT(DISTINCT track), COUNT(*), MAX(recorded_at) FROM laps GROUP BY car",
+        Query("SELECT car, COUNT(DISTINCT track), COUNT(*), MAX(recorded_at) FROM laps WHERE invalid = 0 GROUP BY car",
             r => new CarSummary(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), ParseDate(r.GetString(3))));
 
     /// <summary>Best lap of every car on a track, optionally restricted to a PI band, fastest first.</summary>
@@ -138,11 +145,11 @@ public sealed class LeaderboardStore
                        ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY lap_time, recorded_at) AS rn,
                        COUNT(*)     OVER (PARTITION BY {partition}) AS cnt
                 FROM laps
-                WHERE {keyColumn} = $key AND pi BETWEEN $piMin AND $piMax
+                WHERE {keyColumn} = $key AND pi BETWEEN $piMin AND $piMax AND invalid = 0
             ) WHERE rn = 1
             ORDER BY lap_time
             """,
-            r => new BestLap(ReadLap(r), r.GetInt32(11)),
+            r => new BestLap(ReadLap(r), r.GetInt32(12)),
             ("$key", key), ("$piMin", piMin), ("$piMax", piMax));
 
     /// <summary>Every lap for one track/car pair, fastest first.</summary>
@@ -157,7 +164,7 @@ public sealed class LeaderboardStore
     public double? GetPersonalBest(int track, int car)
     {
         using var c = Open();
-        using var cmd = Command(c, null, "SELECT MIN(lap_time) FROM laps WHERE track = $t AND car = $c", ("$t", track), ("$c", car));
+        using var cmd = Command(c, null, "SELECT MIN(lap_time) FROM laps WHERE track = $t AND car = $c AND invalid = 0", ("$t", track), ("$c", car));
         return cmd.ExecuteScalar() is double d ? d : null;
     }
 
@@ -206,7 +213,7 @@ public sealed class LeaderboardStore
 
     private static StoredLap ReadLap(SqliteDataReader r) => new(
         r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5),
-        r.GetInt32(6), r.GetInt32(7), r.GetDouble(8), r.GetInt32(9) != 0, ParseDate(r.GetString(10)));
+        r.GetInt32(6), r.GetInt32(7), r.GetDouble(8), r.GetInt32(9) != 0, ParseDate(r.GetString(10)), r.GetInt32(11) != 0);
 
     private static DateTimeOffset ParseDate(string s) =>
         DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

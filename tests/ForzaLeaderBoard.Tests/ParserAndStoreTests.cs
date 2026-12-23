@@ -61,6 +61,54 @@ public class StoreTests : IDisposable
         new(session, track, car, 4, pi, 1, n, t, false, DateTimeOffset.Now);
 
     [Fact]
+    public void Invalid_laps_are_kept_in_history_but_never_count_as_best()
+    {
+        var s = new LeaderboardStore(_path);
+        s.SaveLap(Lap("a", 1, 79.693));
+        s.SaveLap(Lap("a", 2, 60.679) with { IsInvalid = true });
+        s.SaveLap(Lap("a", 3, 67.646));
+        s.SaveLap(Lap("b", 1, 50.0, car: 2) with { IsInvalid = true }); // car with only an invalid lap
+
+        Assert.Equal(67.646, s.GetPersonalBest(530, 1));
+        Assert.Null(s.GetPersonalBest(530, 2));
+        var best = Assert.Single(s.GetBestByTrack(530));
+        Assert.Equal(67.646, best.Lap.LapTime);
+        Assert.Equal(2, best.LapCount);
+        Assert.Equal(67.646, Assert.Single(s.GetBestByCar(1)).Lap.LapTime);
+        var summary = Assert.Single(s.GetTrackSummaries());
+        Assert.Equal((1, 2, 67.646), (summary.CarCount, summary.LapCount, summary.BestTime));
+
+        var history = s.GetLaps(530, 1);
+        Assert.Equal(3, history.Count);
+        Assert.True(history.Single(l => l.LapNumber == 2).IsInvalid);
+    }
+
+    [Fact]
+    public void Old_database_without_invalid_column_is_migrated()
+    {
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path}"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE laps (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, track INTEGER NOT NULL,
+                    car INTEGER NOT NULL, car_class INTEGER NOT NULL, pi INTEGER NOT NULL, drivetrain INTEGER NOT NULL,
+                    lap_number INTEGER NOT NULL, lap_time REAL NOT NULL, session_best INTEGER NOT NULL,
+                    recorded_at TEXT NOT NULL, UNIQUE(session_id, lap_number));
+                INSERT INTO laps (session_id, track, car, car_class, pi, drivetrain, lap_number, lap_time, session_best, recorded_at)
+                VALUES ('old', 530, 1, 4, 650, 1, 1, 90.5, 1, '2026-01-01T00:00:00.0000000+00:00');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
+        var s = new LeaderboardStore(_path);
+        Assert.False(Assert.Single(s.GetLaps(530, 1)).IsInvalid);
+        Assert.Equal(90.5, s.GetPersonalBest(530, 1));
+        new LeaderboardStore(_path); // opening again must not try to add the column twice
+    }
+
+    [Fact]
     public void Best_per_car_per_track()
     {
         var s = new LeaderboardStore(_path);
