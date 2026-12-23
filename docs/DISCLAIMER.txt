@@ -1,0 +1,55 @@
+FORZA LEADERBOARD - DISCLAIMER
+==============================
+
+Please read this before installing or using Forza Leaderboard.
+
+1. NO WARRANTY
+   Forza Leaderboard is free software provided "as is", without warranty of
+   any kind, express or implied, including but not limited to the
+   warranties of merchantability, fitness for a particular purpose and
+   non-infringement. You use it at your own risk. In no event shall the
+   authors be liable for any claim, damages or other liability arising
+   from the use of, or inability to use, this software. See LICENSE.txt.
+
+2. NOT AFFILIATED WITH MICROSOFT OR TURN 10
+   Forza Leaderboard is an unofficial fan-made tool. It is not made,
+   endorsed, sponsored or supported by Microsoft Corporation, Xbox Game
+   Studios, Turn 10 Studios or Valve (Steam). Forza Motorsport (c)
+   Microsoft Corporation. Forza Leaderboard was created under Microsoft's
+   "Game Content Usage Rules" using assets from Forza Motorsport, and it is
+   not endorsed by or affiliated with Microsoft.
+   https://www.xbox.com/en-US/developers/rules
+   Car, manufacturer and track names are trademarks of their respective
+   owners and are used only to identify the car or track of a lap time.
+   For support, don't contact Microsoft, Turn 10 or Steam about this tool.
+
+3. WHAT THE APP DOES AND DOES NOT DO
+   - It only reads the telemetry the game itself sends through its official
+     "Data Out" setting. It does not read or change game files, does not
+     inject into or modify the game, and is not a cheat.
+   - It does not connect to the internet and does not collect, upload or
+     share any data. The only data it sends is the optional packet
+     forwarding to the address you enter in Settings.
+   - Everything it stores (your laps and settings) stays on this computer
+     in %LOCALAPPDATA%\ForzaLeaderBoard.
+   - When you use the Steam auto-start option, Steam starts this app, and
+     the app starts the game exactly as Steam would. If the app is moved or
+     uninstalled, clear the Launch Options in Steam, or Steam can't start
+     the game.
+
+4. ACCURACY OF LAP TIMES
+   Lap times come from the game's telemetry and are for personal use only.
+   They are not official results. The automatic "invalid lap" check is
+   based on how the game reports its best lap and can be wrong or miss
+   laps. Laps can be lost if the app isn't running, or if the game or
+   Windows stops sending data. Back up the data folder if your times
+   matter to you.
+
+5. FREE TO SHARE, NOT FOR SALE
+   You may share Forza Leaderboard for free. Under Microsoft's rules it
+   must not be sold, put behind a paywall or used to show ads.
+
+6. GAME UPDATES
+   A future update of Forza Motorsport may change or remove Data Out, which
+   could stop the app from working. There is no guarantee of updates or
+   support.

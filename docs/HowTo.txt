@@ -1,0 +1,139 @@
+FORZA LEADERBOARD - HOW TO USE
+==============================
+
+Forza Leaderboard keeps your own personal leaderboard for Forza Motorsport:
+the best lap time of every car on every track layout. It reads the game's
+live telemetry ("Data Out"), so it only records while it is running.
+
+
+1. SET UP THE GAME (once)
+-------------------------
+In Forza Motorsport open Settings > Gameplay & HUD and scroll down to
+"UDP Race Telemetry":
+
+    Data Out              On
+    Data Out IP Address   127.0.0.1
+    Data Out IP Port      the same port as in the leaderboard
+                          (Settings > Listen port, default 5300)
+
+Start the leaderboard, then drive. Each completed lap is saved
+automatically. "Waiting for Forza on UDP ..." in the top left turns into
+the track name once packets arrive.
+
+
+2. START THE LEADERBOARD AUTOMATICALLY WITH THE GAME (Steam)
+-------------------------------------------------------------
+1. Open the leaderboard and click Settings.
+2. Under "Auto start with Forza (Steam launch option)" click Copy.
+3. In Steam right-click Forza Motorsport > Properties > General.
+4. Paste into "Launch Options". It looks like:
+       "C:\...\ForzaLeaderBoard.exe" --launch %command%
+5. Close the window. Start the game from Steam as usual.
+
+From then on the leaderboard opens minimized whenever Steam starts the
+game, so it doesn't take focus. The game is always started first, so a
+problem in the leaderboard can never stop the game.
+
+If the leaderboard is already open when the game starts, it keeps
+recording and no second copy is opened.
+
+Close with the game (Settings > "Close the leaderboard when the game
+exits"):
+  - Ticked (default): the leaderboard closes about 2 seconds after you
+    quit the game.
+  - Unticked: the leaderboard stays open so you can look at your times.
+    Steam shows Forza as "running" until you close the leaderboard too.
+
+Note: this only works when the game is started through Steam (including
+Steam desktop shortcuts). If you reinstall or move the leaderboard, copy
+the launch option again (step 2), as the program's location is part of it.
+
+To stop auto start: clear the Launch Options field in Steam.
+
+
+3. USING THE LEADERBOARD
+------------------------
+Tracks / Cars    Browse by track (every car's best lap on that layout) or
+                 by car (that car's best lap on every layout).
+Class filter     E ... X, from the car's PI when the lap was set.
+Lap history      Select a row to see every lap for that car and track.
+                 "Delete" removes a lap you don't want counted.
+Live header      Current, last, session best and personal best lap.
+                 A banner appears when you set a new personal best.
+Unknown names    Right-click an unknown track or car to give it a name
+                 (for content released after this version).
+
+Invalid laps
+  The game doesn't say in telemetry that a lap was invalid. But it never
+  takes an invalid lap as its best lap, so when a lap is faster than your
+  best and the game ignores it, the leaderboard marks it "invalid" (red).
+  It stays in the lap history but never counts as a best time.
+  Not detected: an invalid lap that is slower than your best (it can't
+  become a best anyway) and an invalid first lap of a session. Delete
+  those by hand if you want.
+
+Rewind: if you rewind back over the line and cross it again, the new
+time replaces the old one, just like in the game.
+
+
+4. USING SIMHUB OR ANOTHER DASHBOARD AT THE SAME TIME
+------------------------------------------------------
+Only one program can receive the game's telemetry port. In the
+leaderboard's Settings tick "Forward packets to another app" and enter
+the IP (usually 127.0.0.1) and the port the other program listens on.
+The leaderboard then passes every packet on.
+
+
+5. YOUR DATA
+------------
+Everything is stored in   %LOCALAPPDATA%\ForzaLeaderBoard
+(Settings shows the full path; paste it into Explorer's address bar.)
+
+    leaderboard.db   all your laps and the names you entered
+    settings.json    ports and options
+
+To back up your times, copy that folder. Uninstalling asks whether to
+keep it.
+
+
+6. TROUBLESHOOTING
+------------------
+Nothing is recorded / "Waiting for Forza"
+  - Data Out is On and the IP is 127.0.0.1 in the game.
+  - The port in the game matches the leaderboard's Listen port.
+  - Only one program can listen on a port. If SimHub uses it, give the
+    game the leaderboard's port and forward to SimHub (section 4).
+  - Laps are only recorded on track, not in menus or replays.
+
+The game doesn't start from Steam any more
+  - The Launch Options point to a ForzaLeaderBoard.exe that was moved or
+    uninstalled. Copy the option again (section 2) or clear the field.
+
+A lap is missing
+  - The lap must be completed while the leaderboard is running. Quitting
+    to the menu right on the finish line can lose that lap.
+
+
+7. UNINSTALL
+------------
+Windows Settings > Apps > Installed apps > Forza Leaderboard > Uninstall.
+
+BEFORE you uninstall, clear Forza Motorsport's Launch Options in Steam
+(section 2), otherwise Steam can't start the game. The uninstaller asks
+whether to delete your lap times too; choose No to keep them for a
+later reinstall.
+
+
+8. LICENSE AND LEGAL
+--------------------
+Forza Leaderboard's own code is under the MIT License (LICENSE.txt). As a
+fan tool for a Microsoft game it must stay free: Microsoft's rules (below)
+don't allow selling it or adding ads. The components it uses and their
+licenses are listed in THIRD-PARTY-NOTICES.txt, and DISCLAIMER.txt
+explains what the app does and doesn't do (no warranty, unofficial, no
+internet). All three are next to this file.
+
+Forza Motorsport (c) Microsoft Corporation. Forza Leaderboard was created
+under Microsoft's "Game Content Usage Rules" using assets from Forza
+Motorsport, and it is not endorsed by or affiliated with Microsoft.
+https://www.xbox.com/en-US/developers/rules

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\ForzaLeaderBoard.Core\ForzaLeaderBoard.Core.csproj" />
@@ -12,7 +12,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>ForzaLeaderBoard</AssemblyName>
     <Product>Forza Leaderboard</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <!-- Regenerate with: powershell -File tools\make-icon.ps1 -OutIco src\ForzaLeaderBoard.App\Assets\app.ico -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
