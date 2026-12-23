@@ -94,8 +94,9 @@ Other notes:
 ## Your data and privacy
 
 The app doesn't connect to the internet and collects nothing. It only reads the telemetry the game
-sends through its own Data Out setting; it doesn't touch game files and isn't a cheat. The only data
-it sends anywhere is the optional forwarding you set up yourself.
+sends through its own Data Out setting; it doesn't touch game files and isn't a cheat. It listens on
+`127.0.0.1` only, so other devices on your network can't reach it. The only data it sends anywhere
+is the optional forwarding you set up yourself. It needs no admin rights.
 
 Everything stays in `%LOCALAPPDATA%\ForzaLeaderBoard`:
 
@@ -124,8 +125,13 @@ Car, manufacturer and track names are trademarks of their respective owners.
 
 ## Building from source
 
-Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) on Windows. The app is WPF
-on .NET 8 with SQLite (Microsoft.Data.Sqlite), tested with xUnit.
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows. The app is WPF
+on .NET 10 (LTS) with SQLite (Microsoft.Data.Sqlite), tested with xUnit.
+
+The release exe is self-contained: it carries its own .NET runtime and SQLite, so security patches to
+those only reach users through a new release. Rebuild and publish a release when .NET or SQLite ship
+security fixes (`dotnet list src/ForzaLeaderBoard.App package --vulnerable --include-transitive`
+checks the packages).
 
 ```powershell
 dotnet run --project src/ForzaLeaderBoard.App                  # run (debug)

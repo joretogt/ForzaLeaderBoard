@@ -12,7 +12,8 @@ In Forza Motorsport open Settings > Gameplay & HUD and scroll down to
 "UDP Race Telemetry":
 
     Data Out              On
-    Data Out IP Address   127.0.0.1
+    Data Out IP Address   127.0.0.1  (must be this: the leaderboard only
+                          accepts telemetry from this PC)
     Data Out IP Port      the same port as in the leaderboard
                           (Settings > Listen port, default 5300)
 

@@ -26,7 +26,9 @@ public sealed class TelemetryListener(int port, IPEndPoint? forwardTo = null) : 
     public void Start()
     {
         if (_loop != null) return;
-        _client = new UdpClient(new IPEndPoint(IPAddress.Any, port));
+        // Loopback only: the game sends to 127.0.0.1 on this PC, and nothing on the network
+        // can reach the port (no firewall prompt, no fake packets from other devices).
+        _client = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
         if (forwardTo != null) _forwarder = new UdpClient();
         _cts = new CancellationTokenSource();
         _loop = Task.Run(() => ReceiveLoop(_cts.Token));

@@ -28,7 +28,8 @@ Please read this before installing or using Forza Leaderboard.
      "Data Out" setting. It does not read or change game files, does not
      inject into or modify the game, and is not a cheat.
    - It does not connect to the internet and does not collect, upload or
-     share any data. The only data it sends is the optional packet
+     share any data. It only accepts telemetry from this PC (127.0.0.1),
+     not from the network. The only data it sends is the optional packet
      forwarding to the address you enter in Settings.
    - Everything it stores (your laps and settings) stays on this computer
      in %LOCALAPPDATA%\ForzaLeaderBoard.

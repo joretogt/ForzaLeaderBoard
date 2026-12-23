@@ -6,7 +6,7 @@ its own license, reproduced in full further down.
 
   Component                      Used for                    License
   -----------------------------  --------------------------  --------------------
-  .NET 8 runtime                 runs the app (bundled)      MIT
+  .NET 10 runtime                runs the app (bundled)      MIT
   WPF (Windows Presentation      user interface (bundled)    MIT
     Foundation)
   Microsoft.Data.Sqlite          database access             MIT
@@ -108,7 +108,7 @@ SOFTWARE.
 
 ================================================================================
 SQLitePCLRaw - https://github.com/ericsink/SQLitePCL.raw
-Copyright 2014-2023 SourceGear, LLC
+Copyright 2014-2026 SourceGear, LLC
 ================================================================================
 
 
@@ -316,7 +316,7 @@ Copyright 2014-2023 SourceGear, LLC
 
 
 ================================================================================
-SQLite - https://www.sqlite.org
+SQLite - https://www.sqlite.org (native library packaged by SourceGear as the "SQLite" NuGet package)
 ================================================================================
 
 SQLite is in the public domain. From https://www.sqlite.org/copyright.html:
