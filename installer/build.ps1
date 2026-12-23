@@ -1,4 +1,5 @@
-# Builds installer\Output\ForzaLeaderBoard-Setup-<version>.exe
+# Builds installer\Output\ForzaLeaderBoard-Setup-<version>.exe and the shareable
+# bundle installer\Output\ForzaLeaderBoard-<version>.zip (setup + docs + SHA256).
 #   powershell -File installer\build.ps1
 # Needs Inno Setup 6: winget install JRSoftware.InnoSetup
 $ErrorActionPreference = 'Stop'
@@ -19,3 +20,19 @@ if ($LASTEXITCODE) { throw 'dotnet publish failed' }
 
 & $iscc "/DAppVersion=$version" "$PSScriptRoot\ForzaLeaderBoard.iss"
 if ($LASTEXITCODE) { throw 'Inno Setup compile failed' }
+
+# Shareable bundle: setup + the documents, plus a checksum to verify the download.
+$out = "$PSScriptRoot\Output"
+$setup = "$out\ForzaLeaderBoard-Setup-$version.exe"
+$stage = "$out\ForzaLeaderBoard-$version"
+Remove-Item $stage, "$stage.zip" -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory $stage | Out-Null
+Copy-Item $setup $stage
+Copy-Item "$root\docs\HowTo.txt" "$stage\How to use Forza Leaderboard.txt"
+Copy-Item "$root\docs\DISCLAIMER.txt", "$root\THIRD-PARTY-NOTICES.txt" $stage
+Copy-Item "$root\LICENSE" "$stage\LICENSE.txt"
+$hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+Set-Content "$stage\SHA256.txt" "$hash  $(Split-Path $setup -Leaf)" -Encoding ascii
+Compress-Archive "$stage\*" "$stage.zip"
+Remove-Item $stage -Recurse -Force
+Write-Host "Bundle: $stage.zip"
