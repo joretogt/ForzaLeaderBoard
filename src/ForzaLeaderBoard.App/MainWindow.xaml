@@ -380,7 +380,7 @@
 
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="5*" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="2*" />
                     </Grid.ColumnDefinitions>
@@ -402,10 +402,10 @@
                             <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" RowHeight="28"
                                       SelectionMode="Extended" SelectionChanged="OnLapHistorySelectionChanged">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="LAP TIME" Binding="{Binding LapTimeText}" Width="100" ElementStyle="{StaticResource MonoCell}" />
-                                    <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="80" ElementStyle="{StaticResource LapGapCell}" />
-                                    <DataGridTextColumn Header="CLASS" Binding="{Binding ClassText}" Width="70" ElementStyle="{StaticResource MonoCell}" />
-                                    <DataGridTextColumn Header="LAP #" Binding="{Binding LapNumber}" Width="55" ElementStyle="{StaticResource MutedCell}" />
+                                    <DataGridTextColumn Header="LAP TIME" Binding="{Binding LapTimeText}" Width="90" ElementStyle="{StaticResource MonoCell}" />
+                                    <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="72" ElementStyle="{StaticResource LapGapCell}" />
+                                    <DataGridTextColumn Header="CLASS" Binding="{Binding ClassText}" Width="62" ElementStyle="{StaticResource MonoCell}" />
+                                    <DataGridTextColumn Header="LAP #" Binding="{Binding LapNumber}" Width="50" ElementStyle="{StaticResource MutedCell}" />
                                     <DataGridTextColumn Header="GAME BEST" Binding="{Binding SessionBest}" Width="80" ElementStyle="{StaticResource MutedCell}">
                                         <DataGridTextColumn.HeaderStyle>
                                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -413,15 +413,15 @@
                                             </Style>
                                         </DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="TRACE" Binding="{Binding TelemetryMark}" Width="60" ElementStyle="{StaticResource MutedCell}">
+                                    <DataGridTextColumn Header="TRACE" Binding="{Binding TelemetryMark}" Width="56" ElementStyle="{StaticResource MutedCell}">
                                         <DataGridTextColumn.HeaderStyle>
                                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                                 <Setter Property="ToolTip" Value="Telemetry was recorded for this lap: select two such laps and click Compare laps" />
                                             </Style>
                                         </DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn Header="DATE" Binding="{Binding DateText}" Width="*" ElementStyle="{StaticResource MutedCell}" />
-                                    <DataGridTemplateColumn Width="70">
+                                    <DataGridTextColumn Header="DATE" Binding="{Binding DateText}" Width="*" MinWidth="80" ElementStyle="{StaticResource MutedCell}" />
+                                    <DataGridTemplateColumn Width="72">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Button Content="Delete" Padding="8,2" FontSize="11"

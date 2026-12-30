@@ -19,7 +19,7 @@ public sealed record TelemetryChannel(string Key, string Name, string Unit, Func
     public static readonly TelemetryChannel Speed = new("speed", "Speed", "km/h", (l, i) => l.Speed[i] * 3.6, Min: 0);
     public static readonly TelemetryChannel Throttle = new("throttle", "Throttle", "%", (l, i) => l.Throttle[i] / 2.55, 0, 100);
     public static readonly TelemetryChannel Brake = new("brake", "Brake", "%", (l, i) => l.Brake[i] / 2.55, 0, 100);
-    public static readonly TelemetryChannel Gear = new("gear", "Gear", "", (l, i) => l.Gear[i], Min: 0);
+    public static readonly TelemetryChannel Gear = new("gear", "Gear", "", (l, i) => l.GearAt(i), Min: 0);
     public static readonly TelemetryChannel Rpm = new("rpm", "RPM", "rpm", (l, i) => l.Rpm[i], Min: 0);
     public static readonly TelemetryChannel Steer = new("steer", "Steering", "%", (l, i) => l.Steer[i] / 1.27, -100, 100);
     public static readonly TelemetryChannel LatG = new("latg", "Lateral G", "g", (l, i) => l.LatAccel[i] / 9.81, Format: "0.00");
@@ -111,6 +111,21 @@ public sealed class LapTelemetry
             double dx = X[i] - X[i - 1], dy = Y[i] - Y[i - 1], dz = Z[i] - Z[i - 1];
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
+    }
+
+    /// <summary>Raw gear value the game sends while the gearbox is between gears (for ~0.2 s per shift).</summary>
+    public const byte ShiftingGear = 11;
+
+    /// <summary>
+    /// The gear at a sample, with the "between gears" value replaced by the gear before the
+    /// shift (or after it, at the very start of the lap), so a shift reads 3 → 2, not 3 → 11 → 2.
+    /// </summary>
+    public int GearAt(int i)
+    {
+        if (Gear[i] != ShiftingGear) return Gear[i];
+        for (int j = i - 1; j >= 0 && j >= i - 600; j--) if (Gear[j] != ShiftingGear) return Gear[j];
+        for (int j = i + 1; j < Count && j <= i + 600; j++) if (Gear[j] != ShiftingGear) return Gear[j];
+        return 0;
     }
 
     public bool HasPositions

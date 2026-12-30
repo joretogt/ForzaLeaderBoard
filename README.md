@@ -3,7 +3,7 @@
 Your own personal leaderboard for **Forza Motorsport** on PC: the best lap time of every car on every
 track layout, recorded automatically while you drive. Free, runs locally, no account, no internet.
 
-![Forza Leaderboard recording three laps at Brands Hatch Indy: first time set, a cut lap marked invalid, then a new personal best](docs/demo.gif)
+![Forza Leaderboard recording three laps at Brands Hatch Indy (first time set, a cut lap marked invalid, a new personal best), then comparing two laps: track map with moving markers, time delta, speed, throttle, brake, gear and steering](docs/demo.gif)
 
 - **By track:** every car's best lap on a layout, with gaps and average speed (all 73 layouts listed).
 - **By car:** that car's best lap on every layout it has driven.

@@ -117,6 +117,14 @@ public class TelemetryTests
     }
 
     [Fact]
+    public void Gear_holds_through_a_shift()
+    {
+        byte[] raw = [11, 11, 3, 3, 11, 11, 11, 2, 2];
+        var tel = LapTelemetry.FromSamples(raw.Select((g, i) => new TelemetrySample(i * 0.1f, i, 0, 0, 10, 4000, 0, 0, 0, 0, 0, 0, g, 0)).ToList());
+        Assert.Equal(new[] { 3, 3, 3, 3, 3, 3, 3, 2, 2 }, Enumerable.Range(0, tel.Count).Select(i => (int)tel.Value(TelemetryChannel.Gear, i)));
+    }
+
+    [Fact]
     public void Corrupt_data_is_rejected()
     {
         Assert.Throws<InvalidDataException>(() => LapTelemetry.Deserialize([9, 1, 2, 3]));
