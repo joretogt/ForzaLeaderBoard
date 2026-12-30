@@ -15,7 +15,8 @@ public sealed record LapRecord(
     double LapTime,
     bool IsGameSessionBest,
     DateTimeOffset RecordedAt,
-    bool IsInvalid = false);
+    bool IsInvalid = false,
+    LapTelemetry? Telemetry = null);
 
 /// <summary>Live state of the car currently on track.</summary>
 public sealed record LiveState(
@@ -42,6 +43,10 @@ public sealed record LiveState(
 /// BestLap. So a lap faster than the previous BestLap that does not become the new
 /// BestLap is marked invalid. (Slower invalid laps can't be told apart, but they
 /// can't become a best time either.)
+///
+/// Every packet is also added to the lap's telemetry trace. A rewind within the lap cuts
+/// the trace back to the rewound-to lap time; a rewind back across the line resumes the
+/// previous lap's trace. A lap joined midway (app started on track) gets no trace.
 /// </summary>
 public sealed class LapDetector
 {
@@ -68,9 +73,18 @@ public sealed class LapDetector
     private float _pendingPrevBestLap;
     private int _pendingPackets;
 
-    public LapDetector(Func<DateTimeOffset>? clock = null)
+    // Telemetry trace: the lap being driven, the one just completed (kept for a rewind
+    // back across the line), and the one waiting for its lap time.
+    private readonly bool _recordTelemetry;
+    private List<TelemetrySample> _samples = [];
+    private List<TelemetrySample>? _previousLapSamples;
+    private List<TelemetrySample>? _pendingSamples;
+    private const int MaxSamples = (int)(MaxPlausibleLapSeconds * 120);
+
+    public LapDetector(Func<DateTimeOffset>? clock = null, bool recordTelemetry = true)
     {
         _clock = clock ?? (() => DateTimeOffset.Now);
+        _recordTelemetry = recordTelemetry;
     }
 
     public event Action<LapRecord>? LapCompleted;
@@ -104,13 +118,20 @@ public sealed class LapDetector
             _pendingPrevLastLap = _lastLastLap;
             _pendingPrevBestLap = _lastBestLap;
             _pendingPackets = 0;
+            _pendingSamples = _previousLapSamples = _samples;
+            _samples = [];
         }
         else if (p.LapNumber < _lastLapNumber)
         {
-            // Rewound back across the line: drop anything pending for the undone lap.
+            // Rewound back across the line: drop anything pending for the undone lap,
+            // and carry on recording the previous lap where the rewind lands.
             if (_pending && _pendingLapNumber > p.LapNumber)
                 _pending = false;
+            _samples = _previousLapSamples ?? [];
+            _previousLapSamples = null;
         }
+
+        RecordSample(p);
 
         if (_pending)
         {
@@ -138,7 +159,39 @@ public sealed class LapDetector
         _lastLastLap = p.LastLap;
         _lastBestLap = p.BestLap;
         _pending = false;
+        _samples = [];
+        _previousLapSamples = _pendingSamples = null;
         SessionStarted?.Invoke(_sessionId, track, p.CarOrdinal);
+    }
+
+    /// <summary>Adds the packet to the current lap's trace. A rewind (lap time going back) cuts the undone part.</summary>
+    private void RecordSample(in ForzaPacket p)
+    {
+        if (!_recordTelemetry) return;
+        float t = p.CurrentLap;
+        if (_samples.Count > 0)
+        {
+            float last = _samples[^1].Time;
+            if (t <= last)
+            {
+                if (t >= last - 0.0005f) return; // same moment again (paused / duplicate packet)
+                // Lap timer back near zero without a lap change: the new lap's first packet
+                // arrived before LapNumber incremented. It belongs to the next lap, not a rewind.
+                if (t < 0.5f && last > 5f) return;
+                int keep = _samples.Count;
+                while (keep > 0 && _samples[keep - 1].Time >= t) keep--;
+                _samples.RemoveRange(keep, _samples.Count - keep);
+            }
+        }
+        if (_samples.Count < MaxSamples) _samples.Add(TelemetrySample.From(p));
+    }
+
+    /// <summary>The trace of a completed lap, if it covers the whole lap (not joined mid-lap).</summary>
+    private static LapTelemetry? BuildTelemetry(List<TelemetrySample>? samples, float lapTime)
+    {
+        if (samples is not { Count: >= 30 } || samples[0].Time > 1.0f || samples[^1].Time < lapTime - 1.0f)
+            return null;
+        return LapTelemetry.FromSamples(samples);
     }
 
     private void FlushPending(in ForzaPacket p, bool force)
@@ -176,11 +229,14 @@ public sealed class LapDetector
             return;
 
         _pending = false;
+        var samples = _pendingSamples;
+        _pendingSamples = null;
         if (lapTime > MaxPlausibleLapSeconds)
             return;
 
         LapCompleted?.Invoke(new LapRecord(
             _sessionId, _track, _car, p.CarClass, p.CarPerformanceIndex, p.DrivetrainType,
-            _pendingLapNumber, Math.Round(lapTime, 3), isGameBest, _clock(), invalid));
+            _pendingLapNumber, Math.Round(lapTime, 3), isGameBest, _clock(), invalid,
+            BuildTelemetry(samples, lapTime)));
     }
 }

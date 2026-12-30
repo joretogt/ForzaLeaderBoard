@@ -8,7 +8,11 @@ track layout, recorded automatically while you drive. Free, runs locally, no acc
 - **By track:** every car's best lap on a layout, with gaps and average speed (all 73 layouts listed).
 - **By car:** that car's best lap on every layout it has driven.
 - **Class filter:** E … X, from the car's PI when the lap was set.
-- **Lap history** per car and track. Delete laps you don't want counted.
+- **Lap history** per car and track. Delete laps you don't want counted, or keep only the last
+  *N* laps per car and track (the fastest always stays).
+- **Lap compare:** every lap is recorded with its telemetry. Pick two laps (any car, same track) and
+  see them on a track map with moving markers, plus charts of the time gap, speed, throttle, brake,
+  gear, RPM, steering and G-forces along the lap.
 - **Invalid laps are detected:** a cut-track lap that the game refuses as its best is marked
   *invalid* and never counts as a best time ([how](#invalid-laps)).
 - **Live header:** current, last, session best and personal best lap, plus a "new PB" banner.
@@ -101,7 +105,8 @@ is the optional forwarding you set up yourself. It needs no admin rights.
 
 Everything stays in `%LOCALAPPDATA%\ForzaLeaderBoard`:
 
-- `leaderboard.db`: all your laps and any names you entered (copy it to back up your times).
+- `leaderboard.db`: all your laps, their telemetry traces and any names you entered (copy it to back
+  up your times).
 - `settings.json`: ports and options.
 - `tracks.csv` / `cars.csv` (optional): add tracks or cars released after this version, in the same
   format as `src/ForzaLeaderBoard.Core/Catalog/Data/*.csv`. You can also right-click an unknown
@@ -164,7 +169,7 @@ Apps entry, and closes a running copy first. Installing a newer version upgrades
 Forza Motorsport doesn't write lap times anywhere on disk (`media\base\db\gamedb.slt` is encrypted),
 so the only source is the game's **Data Out** UDP telemetry. The app reads the 331-byte FM (2023)
 "Car Dash" packet, which includes `CarOrdinal`, `TrackOrdinal`, `LapNumber`, `LastLap`, `BestLap` and
-PI.
+PI, plus position, speed, RPM, pedals, gear, steering and acceleration for the lap telemetry traces.
 
 ### Developer tools
 

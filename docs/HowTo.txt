@@ -61,6 +61,20 @@ Tracks / Cars    Browse by track (every car's best lap on that layout) or
 Class filter     E ... X, from the car's PI when the lap was set.
 Lap history      Select a row to see every lap for that car and track.
                  "Delete" removes a lap you don't want counted.
+Lap compare      Laps are recorded with their telemetry (a tick in the
+                 TRACE column). Select two of them (Ctrl+click) and click
+                 "Compare laps": a track map with a marker per lap, and
+                 charts of the time gap, speed, throttle, brake, gear,
+                 RPM, steering and G-forces along the lap. Tick the charts
+                 you want to see. Play moves the markers round the map:
+                 "Race" starts both laps together (who's ahead where),
+                 "Same spot" keeps lap B where lap A is (compare inputs
+                 in a corner). Click or drag a chart to move, mouse wheel
+                 to zoom, Space to play. The drop-downs pick any lap on
+                 that track, also one with another car.
+Laps kept        Settings > "Laps kept per car and track" (0 keeps all).
+                 The fastest lap always stays; beyond the limit the oldest
+                 laps and their telemetry are deleted.
 Live header      Current, last, session best and personal best lap.
                  A banner appears when you set a new personal best.
 Unknown names    Right-click an unknown track or car to give it a name
@@ -92,7 +106,8 @@ The leaderboard then passes every packet on.
 Everything is stored in   %LOCALAPPDATA%\ForzaLeaderBoard
 (Settings shows the full path; paste it into Explorer's address bar.)
 
-    leaderboard.db   all your laps and the names you entered
+    leaderboard.db   all your laps, their telemetry and the names you
+                     entered (telemetry: about 50 KB per minute driven)
     settings.json    ports and options
 
 To back up your times, copy that folder. Uninstalling asks whether to

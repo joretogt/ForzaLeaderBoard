@@ -392,8 +392,15 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="{Binding HistoryTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" RowHeight="28">
+                            <DockPanel>
+                                <!-- Wrapper: a disabled button shows no tooltip, so the hint goes on the border. -->
+                                <Border DockPanel.Dock="Right" ToolTip="{Binding CompareHint}" ToolTipService.ShowOnDisabled="True" Background="Transparent">
+                                    <Button Content="Compare laps" Command="{Binding CompareLapsCommand}" Padding="10,3" FontSize="12" />
+                                </Border>
+                                <TextBlock Text="{Binding HistoryTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DataGrid Grid.Row="1" Margin="0,8,0,0" ItemsSource="{Binding LapHistory}" RowHeight="28"
+                                      SelectionMode="Extended" SelectionChanged="OnLapHistorySelectionChanged">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="LAP TIME" Binding="{Binding LapTimeText}" Width="100" ElementStyle="{StaticResource MonoCell}" />
                                     <DataGridTextColumn Header="GAP" Binding="{Binding Gap}" Width="80" ElementStyle="{StaticResource LapGapCell}" />
@@ -403,6 +410,13 @@
                                         <DataGridTextColumn.HeaderStyle>
                                             <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                                 <Setter Property="ToolTip" Value="The game reported this lap as its session best when it was set" />
+                                            </Style>
+                                        </DataGridTextColumn.HeaderStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="TRACE" Binding="{Binding TelemetryMark}" Width="60" ElementStyle="{StaticResource MutedCell}">
+                                        <DataGridTextColumn.HeaderStyle>
+                                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                <Setter Property="ToolTip" Value="Telemetry was recorded for this lap: select two such laps and click Compare laps" />
                                             </Style>
                                         </DataGridTextColumn.HeaderStyle>
                                     </DataGridTextColumn>

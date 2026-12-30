@@ -11,6 +11,10 @@ public sealed class AppSettings
     public int ForwardPort { get; set; } = 5301;
     /// <summary>Started from Steam (--launch): quit when the game exits, or stay open.</summary>
     public bool CloseWithGame { get; set; } = true;
+    /// <summary>Laps kept per car and track (the fastest always stays, the oldest others go). 0 = all.</summary>
+    public int LapsToKeep { get; set; }
+    /// <summary>Charts shown in the lap compare window (TelemetryChannel keys, plus "delta").</summary>
+    public List<string> CompareChannels { get; set; } = ["delta", "speed", "throttle", "brake", "gear", "steer"];
     public string ImportFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ForzaLogs");
 

@@ -24,7 +24,13 @@ public interface IDialogService
     bool EditSettings(AppSettings settings);
     void ShowError(string message);
     void OpenFolder(string path);
+    void ShowCompare(CompareRequest request);
 }
+
+/// <summary>Opens the lap compare window on two laps of a track; any lap on that track can be picked there.</summary>
+public sealed record CompareRequest(
+    LeaderboardStore Store, GameCatalog Catalog, int TrackOrdinal, long LapA, long LapB,
+    IReadOnlyList<string> Channels, Action<IReadOnlyList<string>> SaveChannels);
 
 public enum BrowseMode { Tracks, Cars }
 
@@ -71,6 +77,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OpenDataFolderCommand = new RelayCommand(() => _dialogs.OpenFolder(AppSettings.DataFolder));
         GoToLiveCommand = new RelayCommand(() => { if (_live is { } live) ShowTrack(live.TrackOrdinal); }, () => _live != null);
         ShowEntryInOtherViewCommand = new RelayCommand(p => { if (p is LeaderboardEntry e) ShowEntryInOtherView(e); }, p => p is LeaderboardEntry);
+        CompareLapsCommand = new RelayCommand(CompareSelectedLaps, () => CanCompare);
 
         _uiTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => UpdateLive(), _dispatcher);
 
@@ -88,6 +95,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand OpenDataFolderCommand { get; }
     public RelayCommand GoToLiveCommand { get; }
     public RelayCommand ShowEntryInOtherViewCommand { get; }
+    public RelayCommand CompareLapsCommand { get; }
 
     // ───────────────────────── Browsing ─────────────────────────
 
@@ -328,6 +336,40 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         HistoryTitle = $"All laps · {_catalog.GetCar(e.CarOrdinal).DisplayName} @ {_catalog.GetTrack(e.TrackOrdinal).DisplayName}";
     }
 
+    // ───────────────────────── Lap compare ─────────────────────────
+
+    private IReadOnlyList<LapHistoryItem> _selectedLaps = [];
+
+    /// <summary>Set by the view: the rows selected in the lap history (DataGrid.SelectedItems can't be bound).</summary>
+    public void SetSelectedLaps(IEnumerable<LapHistoryItem> laps)
+    {
+        _selectedLaps = laps.ToList();
+        OnPropertyChanged(nameof(CanCompare));
+        OnPropertyChanged(nameof(CompareHint));
+    }
+
+    public bool CanCompare => _selectedLaps.Count == 2 && _selectedLaps.All(l => l.HasTelemetry);
+
+    public string CompareHint => _selectedLaps.Count switch
+    {
+        _ when CanCompare => "Compare the two selected laps",
+        2 => "Only laps recorded with telemetry (marked ✓ in TRACE) can be compared",
+        _ => "Select two laps (Ctrl+click) to compare their telemetry",
+    };
+
+    private void CompareSelectedLaps()
+    {
+        if (!CanCompare || _selectedEntry is not { } e) return;
+        // Faster lap first: it is the reference ("A") the other is measured against.
+        var pair = _selectedLaps.OrderBy(l => l.LapTime).ToList();
+        _dialogs.ShowCompare(new CompareRequest(_store, _catalog, e.TrackOrdinal, pair[0].Id, pair[1].Id,
+            _settings.CompareChannels, channels =>
+            {
+                _settings.CompareChannels = channels.ToList();
+                _settings.Save();
+            }));
+    }
+
     /// <summary>
     /// Track view → this car on all tracks; car view → full leaderboard of this track.
     /// Selects first, then switches mode, so the same (track, car) row stays selected.
@@ -395,6 +437,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var edited = _settings.Clone();
         if (!_dialogs.EditSettings(edited)) return;
+
+        // A lower lap limit deletes laps right away: say how many first.
+        var over = _store.LapsOverLimit(edited.LapsToKeep);
+        if (over.Count > 0)
+        {
+            if (_dialogs.Confirm($"Keeping {Count(edited.LapsToKeep, "lap")} per car and track deletes {Count(over.Count, "older lap")} " +
+                                 "(and their telemetry) now. The fastest lap of each car on each track is kept.\n\nDelete them?"))
+            {
+                _store.DeleteLaps(over);
+                Reload();
+            }
+            else
+            {
+                edited.LapsToKeep = _settings.LapsToKeep;
+            }
+        }
         _settings = edited;
         _settings.Save();
         StartListener();
@@ -544,20 +602,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void OnLapCompleted(LapRecord lap)
     {
         double? previousPb;
+        long id;
         try
         {
             previousPb = _store.GetPersonalBest(lap.TrackOrdinal, lap.CarOrdinal);
-            _store.SaveLap(lap);
+            id = _store.SaveLap(lap);
+            _store.DeleteLaps(_store.LapsOverLimit(_settings.LapsToKeep, lap.TrackOrdinal, lap.CarOrdinal));
         }
         catch (Exception ex)
         {
             _dispatcher.BeginInvoke(() => ListenerError = $"Failed to save lap: {ex.Message}");
             return;
         }
-        _dispatcher.BeginInvoke(() => ShowCompletedLap(lap, previousPb));
+        _dispatcher.BeginInvoke(() => ShowCompletedLap(lap, id, previousPb));
     }
 
-    private void ShowCompletedLap(LapRecord lap, double? previousPb)
+    private void ShowCompletedLap(LapRecord lap, long id, double? previousPb)
     {
         var time = LapTimeFormat.Format(lap.LapTime);
         if (lap.IsInvalid)
@@ -578,7 +638,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         // Rewinds re-report the same lap number: replace it in the session list.
         if (SessionLaps.FirstOrDefault(s => s.LapNumber == lap.LapNumber) is { } existing) SessionLaps.Remove(existing);
-        SessionLaps.Insert(0, new LapHistoryItem(StoredLap.From(lap), LivePb ?? lap.LapTime));
+        SessionLaps.Insert(0, new LapHistoryItem(StoredLap.From(lap, id), LivePb ?? lap.LapTime));
 
         Reload();
     }

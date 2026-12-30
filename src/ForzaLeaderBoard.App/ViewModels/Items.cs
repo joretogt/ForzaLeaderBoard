@@ -76,6 +76,9 @@ public sealed class LapHistoryItem(StoredLap lap, double best)
 {
     public long Id => lap.Id;
     public int LapNumber => lap.LapNumber;
+    public double LapTime => lap.LapTime;
+    public bool HasTelemetry => lap.HasTelemetry;
+    public string TelemetryMark => lap.HasTelemetry ? "✓" : "";
     public string LapTimeText => LapTimeFormat.Format(lap.LapTime);
     public string Gap => lap.IsInvalid ? "invalid" : LapTimeFormat.FormatGap(lap.LapTime - best);
     public string ClassText => PerformanceClass.Label(lap.CarPerformanceIndex);

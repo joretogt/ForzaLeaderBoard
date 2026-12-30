@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using ForzaLeaderBoard.App.Compare;
 using ForzaLeaderBoard.App.Dialogs;
 using ForzaLeaderBoard.App.Infrastructure;
 using ForzaLeaderBoard.App.ViewModels;
@@ -32,6 +33,9 @@ public partial class MainWindow : Window, IDialogService
         if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement((DataGrid)sender, d) is DataGridRow row)
             Vm.ShowEntryInOtherViewCommand.Execute(row.Item);
     }
+
+    private void OnLapHistorySelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        Vm.SetSelectedLaps(((DataGrid)sender).SelectedItems.OfType<LapHistoryItem>());
 
     private void OnRenameEntryCar(object sender, RoutedEventArgs e)
     {
@@ -91,6 +95,9 @@ public partial class MainWindow : Window, IDialogService
 
     public bool EditSettings(AppSettings settings) =>
         new SettingsDialog(settings) { Owner = this }.ShowDialog() == true;
+
+    public void ShowCompare(CompareRequest request) =>
+        new CompareWindow(request) { Owner = this }.Show();
 
     public void OpenFolder(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });

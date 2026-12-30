@@ -20,7 +20,21 @@ public readonly record struct ForzaPacket(
     float CurrentRaceTime,
     ushort LapNumber,
     byte RacePosition,
-    int? TrackOrdinal);
+    int? TrackOrdinal,
+    // Only used for the per-lap telemetry traces (lap compare).
+    float PositionX = 0,
+    float PositionY = 0,
+    float PositionZ = 0,
+    float EngineRpm = 0,
+    /// <summary>Car-local acceleration in m/s²: X = right, Z = forward.</summary>
+    float AccelerationX = 0,
+    float AccelerationZ = 0,
+    byte Throttle = 0,
+    byte Brake = 0,
+    byte Clutch = 0,
+    byte HandBrake = 0,
+    byte Gear = 0,
+    sbyte Steer = 0);
 
 public enum PacketFormat
 {
@@ -80,7 +94,19 @@ public static class ForzaPacketParser
             CurrentRaceTime: F32(data, d + 64),
             LapNumber: BinaryPrimitives.ReadUInt16LittleEndian(data[(d + 68)..]),
             RacePosition: data[d + 70],
-            TrackOrdinal: format == PacketFormat.Fm2023Dash ? I32(data, 327) : null);
+            TrackOrdinal: format == PacketFormat.Fm2023Dash ? I32(data, 327) : null,
+            PositionX: F32(data, d),
+            PositionY: F32(data, d + 4),
+            PositionZ: F32(data, d + 8),
+            EngineRpm: F32(data, 16),
+            AccelerationX: F32(data, 20),
+            AccelerationZ: F32(data, 28),
+            Throttle: data[d + 71],
+            Brake: data[d + 72],
+            Clutch: data[d + 73],
+            HandBrake: data[d + 74],
+            Gear: data[d + 75],
+            Steer: (sbyte)data[d + 76]);
         return true;
     }
 
